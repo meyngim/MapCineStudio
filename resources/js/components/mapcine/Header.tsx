@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { Clapperboard, Menu, Moon, Sun, X } from 'lucide-react';
-import { dashboard, login, register } from '@/routes';
+import { login, register } from '@/routes';
 import { navLinks } from '@/data/homepage';
 import { useAppearance } from '@/hooks/use-appearance';
 
@@ -83,10 +83,10 @@ export default function Header() {
                     </button>
                     {auth.user ? (
                         <Link
-                            href={dashboard()}
+                            href="/studio"
                             className="hidden rounded-full bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-teal-500/30 transition-colors hover:bg-teal-700 sm:inline-block"
                         >
-                            Dashboard
+                            Start creating
                         </Link>
                     ) : (
                         <>
@@ -142,10 +142,10 @@ export default function Header() {
                         )}
                         {auth.user ? (
                             <Link
-                                href={dashboard()}
+                                href="/studio"
                                 className="mt-2 rounded-full bg-teal-600 px-4 py-2.5 text-center text-sm font-semibold text-white"
                             >
-                                Dashboard
+                                Start creating
                             </Link>
                         ) : (
                             <>

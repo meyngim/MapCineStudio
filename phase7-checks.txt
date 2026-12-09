@@ -1,0 +1,70 @@
+Phase 7 Verification Checks
+===========================
+Project: /Users/HaruMalik/Desktop/AnajakSoftware-Products/MapCine/mapcine-studio
+
+1. npm install
+Status: PASSED (exit code 0)
+Output:
+up to date in 428ms
+
+62 packages are looking for funding
+  run `npm fund` for details
+
+------------------------------------------------------------
+
+2. npm run types:check
+Status: FAILED (exit code 2)
+Full Output:
+> types:check
+> tsc --noEmit
+
+resources/js/stores/project-cloud.ts:26:31 - error TS2554: Expected 2 arguments, but got 1.
+
+26     const { project } = await request<{ project: CloudProject | null }>('/studio/projects/latest');
+                                 ~~~~~~~
+
+  resources/js/stores/project-cloud.ts:13:41
+    13 async function request<T>(path: string, init: RequestInit): Promise<T> {
+                                               ~~~~~~~~~~~~~~~~~
+    An argument for 'init' was not provided.
+
+resources/js/stores/project-data.ts:147:22 - error TS2352: Conversion of type 'Record<string, unknown>' to type 'AreaPolygon' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type 'Record<string, unknown>' is missing the following properties from type 'Feature<Polygon | MultiPolygon, GeoJsonProperties>': type, geometry, properties
+
+147             geojson: item.geojson as Highlight['geojson'],
+                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+resources/js/stores/project-data.ts:213:82 - error TS18046: 'theme.colors' is of type 'unknown'.
+
+213         && ['land', 'water', 'roads', 'borders', 'labels'].every((key) => typeof theme.colors[key] === 'string')) : [];
+                                                                                     ~~~~~~~~~~~~
+
+
+Found 3 errors in 2 files.
+
+Errors  Files
+     1  resources/js/stores/project-cloud.ts:26
+     2  resources/js/stores/project-data.ts:147
+
+------------------------------------------------------------
+
+3. php artisan migrate
+Status: PASSED (exit code 0)
+Output:
+ INFO Running migrations. 
+
+ 2026_12_08_223000_create_projects_table .. 66.47ms DONE
+
+------------------------------------------------------------
+
+4. php artisan optimize:clear
+Status: PASSED (exit code 0)
+Output:
+ INFO Clearing cached bootstrap files. 
+
+ config .. 1.69ms DONE
+ cache .. 11.14ms DONE
+ compiled .. 1.10ms DONE
+ events .. 0.27ms DONE
+ routes .. 0.24ms DONE
+ views .. 7.03ms DONE

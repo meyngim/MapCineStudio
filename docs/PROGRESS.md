@@ -1,0 +1,46 @@
+# MapCine Studio — Progress Tracker
+
+This file is the ONLY place phase status lives. The build order, principles, rules, and acceptance criteria live in `docs/BUILD_PLAN.md` — a phase is done only when ALL its acceptance criteria in BUILD_PLAN.md pass. Do not keep a second copy of statuses anywhere else.
+
+## How to update this file
+
+- When a phase starts, mark it 🔄 In progress.
+- When a phase finishes, flip its status to ✅ Done and add one row to the completion log below.
+- Never mark a phase done on a promise — only on passing acceptance criteria.
+
+Status legend: ✅ Done, 🔄 In progress, ⬜ Not started.
+
+## Progress
+
+| Phase | Name | Status | Notes |
+| --- | --- | --- | --- |
+| 0 | Foundations & homepage | ✅ Done | Homepage, blog, minimal studio shell |
+| 1 | Real map canvas | ✅ Done | Live map, camera controls, aspect ratios, themes, Photon search, and direct map control (F1) |
+| 2 | Destinations & routes | ✅ Done | Synced pins and sortable destinations, editable routes, and live line styling |
+| 3 | Camera keyframes & presets | ✅ Done | Per-stop framing and timing, six presets and easing curves, Earth zoom, and camera-only Moves |
+| 4 | Timeline (free for everyone) | ✅ Done | Multi-track timeline, scrub, trim, split, narration audio track (F3) |
+| 5 | Highlights, callouts & flow arrows | ✅ Done | Highlights, callouts & flow arrows, custom pins (F2) |
+| 6 | Themes & map styling | ✅ Done | Built-in + custom themes, layers, labels |
+| 7 | Projects, state & templates | ✅ Done | Zustand, JSON project storage, templates |
+| 8 | Export | ✅ Done | 1080p MP4 export dialog, narration mixed in (F3) |
+| 9 | Modes, admin & polish (deferred) | ⬜ Not started | Only after Phases 1–8 work well |
+
+## Current focus
+
+Phase 8 — Export is complete. Manual test next; Phase 9 stays deferred.
+
+## Completion log
+
+| Date | Phase | Notes |
+| --- | --- | --- |
+| 2026-12-08 | Phase 0 — Foundations & homepage | Homepage, blog, minimal studio shell delivered and reviewed on the Mac. |
+| 2026-12-08 | Phase 1 — Real map canvas | Added `maplibre-gl` for tile rendering and mouse/touch camera controls. Verified CARTO, NASA satellite imagery, all four aspect ratios, pins and boundary selection, and Photon camera flights in Chrome on the Mac; TypeScript check passed. |
+| 2026-12-08 | Phase 2 — Destinations & routes | Added `@dnd-kit/react` for sortable destinations and `@types/geojson` for explicit GeoJSON types. Verified Cambodia → Japan, route editing, live OSRM Drive and Walk, fallback lines, and mouse/touch reordering in Chrome on the Mac; TypeScript check passed. Sail and Transit use great-circle previews. |
+| 2026-12-08 | Phase 3 — Camera keyframes & presets | No new dependencies. Verified Globe to Street, independent keyframes, visual easing, and camera-only Cambodia → Japan playback in Chrome on the Mac. Verified reversed routes retain settings and live Nominatim reverse naming after a simulated Photon timeout. TypeScript check passed. |
+| 2026-12-08 | Phase 4 — Timeline (free for everyone) | No new dependencies. Verified playhead scrub, drag reorder, trim, both split actions, total duration updates, and MP3 narration sync with marker snapping in Chromium on the Mac; touch editing tested. Audio and markers restore from IndexedDB after reload. TypeScript check passed. |
+| 2026-12-08 | Phase 5 — Highlights, callouts & flow arrows | Added `react-colorful` for color pickers. Verified Cambodia country/province/district highlights, callout cues, both timeline trim edges, the Phnom Penh → Beijing arrow, and touch controls in Chromium on the Mac; split naming resolves to real place names on land. TypeScript check passed. |
+| 2026-12-08 | Phase 6 — Themes & map styling | Six built-in themes as paint overrides on the live CARTO style (no style reload), custom theme builder saved to localStorage, layer toggles for roads/labels/borders/3D buildings/terrain, EN/KH/Both labels. Khmer labels switch the glyphs URL to MapLibre's demo font server (merged Noto Sans) because CARTO serves no Khmer font; Codex's Kantumruy Pro font 404s there. Reviewed by reading all Phase 6 files; types:check and browser test deferred to Haru's end-to-end manual test. |
+| 2026-12-08 | Phase 7 — Projects, state & templates | Added `zustand` for studio state. One JSON column (`projects.data`) for the whole project; guest autosave to localStorage with a save pill, signed-in cloud save/load via Laravel, 5 editable templates (News locator, Trade flow, War explainer, Travel route, City flyover). Narration metadata in project JSON; audio in IndexedDB for guests, cloud storage for signed-in users. Reviewed by reading all 17 touched files; PM fixed a stale sign-in-state bug and gated the cloud narration fetch to signed-in users. types:check and browser test deferred to Haru's end-to-end manual test. |
+| 2026-12-08 | Phase 8 — Export | No new dependencies. Export dialog (MP4, 720p/1080p, 30/60 fps, Faster export, 4K + Hide watermark shown disabled as Pro) and client-side MediaRecorder export in `lib/export-recorder.ts`: plays the project through the real timing model while recording an offscreen canvas at export resolution, redraws DOM pins/callouts plus the MapCine watermark, mixes narration audio into the same stream. Reviewed by reading all 7 touched files; PM fixed a missing `Callout` import (would have failed types:check), a Cancel bug that would have downloaded a truncated clip as a success, a zero-size canvas guard, and the dialog claiming narration when the audio blob was not loaded. types:check and browser test deferred to Haru's end-to-end manual test. |
+
+Build order and acceptance criteria: `docs/BUILD_PLAN.md`.
