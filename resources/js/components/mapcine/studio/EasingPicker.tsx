@@ -1,11 +1,11 @@
 import { Check, Play } from 'lucide-react';
 import { useState } from 'react';
-import { cameraEasings } from '@/data/camera-presets';
+import { cameraEasings, flightProfileForEasing } from '@/data/camera-presets';
 import { cinematicTravelProgress } from '@/data/flight-math';
 import type { CameraEasing } from '@/types/project';
 
 const curves = (Object.keys(cameraEasings) as CameraEasing[]).map((name) => {
-    const profile = name === 'Smooth' ? 'cinematic' : name === 'Glide' ? 'glide' : name === 'Atlas' ? 'atlas' : undefined;
+    const profile = flightProfileForEasing(name);
     return {
         name,
         points: Array.from({ length: 25 }, (_, index) => {

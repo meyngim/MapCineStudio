@@ -1,14 +1,19 @@
 /* V5: template previews, gallery tabs, start screen, and Make it yours. */
 .mc-studio .mc-template-preview { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; }
 .mc-studio .mc-start-templates .mc-template-preview { width: 4.6rem; border-radius: 6px; }
-.mc-studio .mc-template-route { stroke-dasharray: 1; stroke-dashoffset: 1; animation: mc-template-draw 3.2s ease-in-out infinite; }
-.mc-studio .mc-template-move { stroke-dasharray: .03 .04; opacity: .8; }
+.mc-studio .mc-template-route { stroke-dasharray: 1; stroke-dashoffset: 1; animation: mc-template-draw 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.mc-studio .mc-template-move { stroke-dasharray: .04 .05; opacity: .8; animation: mc-template-move-flow 2.8s linear infinite; }
 .mc-studio .mc-template-ring { transform-box: fill-box; transform-origin: center; animation: mc-template-pulse 2.4s ease-out infinite; }
+.mc-studio .mc-template-arrival { transform-box: fill-box; transform-origin: center; animation: mc-template-arrival-pulse 2.6s ease-out infinite; }
 @keyframes mc-template-draw { 0% { stroke-dashoffset: 1; } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes mc-template-move-flow { 0% { stroke-dashoffset: .09; } 100% { stroke-dashoffset: 0; } }
 @keyframes mc-template-pulse { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+@keyframes mc-template-arrival-pulse { 0% { transform: scale(.5); opacity: .85; } 75%, 100% { transform: scale(1.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
     .mc-studio .mc-template-route { animation: none; stroke-dashoffset: 0; }
+    .mc-studio .mc-template-move { animation: none; }
     .mc-studio .mc-template-ring { animation: none; }
+    .mc-studio .mc-template-arrival { animation: none; opacity: .4; }
 }
 
 .mc-studio .mc-template-tabs { display: flex; flex-wrap: wrap; gap: .35rem; }

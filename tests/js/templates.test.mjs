@@ -85,3 +85,26 @@ test('a loaded template opens Make it yours; each swap is one undo step', () => 
     store().loadProject(parseProjectData({}));
     assert.equal(store().makeItYours, undefined, 'opening another project closes it');
 });
+
+test('templates have smart flight arcs, alive hold motion, close city flyover framing, and Poipet narration timing', () => {
+    for (const { id, project } of templates) {
+        const timeline = buildTimeline(project);
+        if (project.destinations.length > 1) {
+            for (const stop of timeline.stops.slice(1)) {
+                assert.ok(stop.flight?.arc, `${id}/${stop.destination.id} has smart flight arc`);
+            }
+        }
+        for (const stop of timeline.stops) {
+            assert.notEqual(stop.hold.motion, 'none', `${id}/${stop.destination.id} has alive hold motion`);
+        }
+    }
+
+    const flyover = byId('city-flyover');
+    for (const stop of flyover.destinations) {
+        const keyframe = flyover.keyframes[stop.id];
+        assert.ok(keyframe.zoom >= 14, `city-flyover/${stop.id} preserves close zoom`);
+        assert.ok(keyframe.tilt >= 45, `city-flyover/${stop.id} preserves 3D tilt`);
+    }
+
+    assert.ok(Math.abs(buildTimeline(byId('poipet-insider')).total - 35.3) < 0.05);
+});

@@ -14,7 +14,7 @@ export function holdFrame(frame: FlightFrame, motion: HoldMotion, elapsed: numbe
     const t = elapsed / duration;
     // Zero change and velocity at both boundaries so a hold joins the flights without a cut.
     const envelope = Math.sin(Math.PI * t) ** 2;
-    const strength = clamp((duration - .25) / 2.8, 0, 1);
+    const strength = clamp((duration - .25) / 1.5, 0, 1);
     const breathe = envelope * strength;
     if (strength === 0) return frame;
     const turn = Math.sin(2 * Math.PI * t) * breathe;
@@ -22,12 +22,12 @@ export function holdFrame(frame: FlightFrame, motion: HoldMotion, elapsed: numbe
     const pitch = (amount: number) => clamp(frame.pitch + amount, 0, 70);
 
     if (motion === 'float') return {
-        ...frame, zoom: zoom(.18 * breathe), pitch: pitch(3.2 * breathe), bearing: frame.bearing + 5 * turn,
+        ...frame, zoom: zoom(.22 * breathe), pitch: pitch(3.5 * breathe), bearing: frame.bearing + 5.5 * turn,
     };
     if (motion === 'push') return {
-        ...frame, zoom: zoom(.55 * breathe), pitch: pitch(2 * breathe),
+        ...frame, zoom: zoom(.55 * breathe), pitch: pitch(2.5 * breathe),
     };
     return {
-        ...frame, zoom: zoom(.10 * breathe), pitch: pitch(7 * breathe), bearing: frame.bearing + 20 * turn,
+        ...frame, zoom: zoom(.14 * breathe), pitch: pitch(6.5 * breathe), bearing: frame.bearing + 18 * turn,
     };
 }

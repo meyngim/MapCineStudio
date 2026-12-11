@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { angularDelta, cinematicFrame, cruiseZoom, distanceKm, minimumFlightSeconds, recommendedFlightSeconds } from '../../resources/js/data/flight-math.ts';
+import { angularDelta, cinematicFrame, cruiseZoom, distanceKm, earthOpeningFrame, minimumFlightSeconds, recommendedFlightSeconds, routeBearing } from '../../resources/js/data/flight-math.ts';
 
 // The browser build maps "@/…" to resources/js; use the same alias in native Node tests.
 registerHooks({ resolve(specifier, context, next) {
@@ -151,4 +151,67 @@ test('undo and redo restore preset identity with its keyframes', async () => {
     assert.equal(history.record(before, after), true);
     assert.equal(history.undo(after).tripCameraPreset, undefined);
     assert.equal(history.redo(before).tripCameraPreset, 'wide-atlas');
+});
+
+test('earthOpeningFrame starts at origin, stays flat early, tilts up on final approach, and ends at target', () => {
+    const origin = { center: left.center, zoom: 2, pitch: 0, bearing: -16 };
+    const target = { center: left.center, zoom: 14, pitch: 48, bearing: 10 };
+    assert.deepEqual(earthOpeningFrame(origin, target, 0), origin);
+    assert.deepEqual(earthOpeningFrame(origin, target, 1), target);
+    const early = earthOpeningFrame(origin, target, 0.2);
+    assert.equal(early.pitch, origin.pitch);
+    assert.ok(early.zoom > origin.zoom);
+    const approach = earthOpeningFrame(origin, target, 0.85);
+    assert.ok(approach.pitch > target.pitch * 0.7 && approach.pitch < target.pitch);
+});
+
+test('cinematicFrame banks toward routeBearing mid-flight for distant stops and hits exact endpoints', () => {
+    const from = { center: [103.45, 13.62], zoom: 10, pitch: 20, bearing: 0 };
+    const to = { center: [104.45, 14.62], zoom: 10, pitch: 20, bearing: 0 };
+    const cruise = cruiseZoom(from, to, wide, 'cinematic');
+    assert.deepEqual(cinematicFrame(from, to, 0, cruise, 'cinematic', false), from);
+    assert.deepEqual(cinematicFrame(from, to, 1, cruise, 'cinematic', false), to);
+    const mid = cinematicFrame(from, to, 0.5, cruise, 'cinematic', false);
+    const heading = routeBearing(from.center, to.center);
+    assert.ok(angularDelta(0, mid.bearing) > 0 && angularDelta(0, heading) > 0);
+    assert.ok(Math.abs(angularDelta(0, mid.bearing)) <= 10);
+});
+
+test('all travel modes and Move routes get smart arc flights for cinematic easings', async () => {
+    const { createKeyframe } = await import('../../resources/js/data/camera-presets.ts');
+    const easings = ['Smooth', 'Glide', 'Atlas', 'Slow Push In', 'Fast Dive'];
+    const modes = ['Drive', 'Sail', 'Transit', 'Walk', 'Fly', 'Move'];
+    for (const mode of modes) {
+        for (const easing of easings) {
+            const trip = fixture();
+            trip.routes[0] = mode === 'Move'
+                ? { ...trip.routes[0], kind: 'Move', travelMode: 'Fly', showLine: false }
+                : { ...trip.routes[0], kind: 'Route', travelMode: mode };
+            trip.keyframes['1'] = { ...createKeyframe(trip.destinations[1]), easing };
+            const flight = buildTimeline(trip, wide).stops[1].flight;
+            assert.ok(flight?.arc, `${mode} with ${easing} gets smart arc`);
+        }
+    }
+});
+
+test('Slow Push In and Fast Dive camera easings land with zero velocity', async () => {
+    const { cameraEasings } = await import('../../resources/js/data/camera-presets.ts');
+    for (const name of ['Slow Push In', 'Fast Dive']) {
+        assert.equal(cameraEasings[name](0), 0);
+        assert.equal(cameraEasings[name](1), 1);
+        assert.ok(1 - cameraEasings[name](0.999) < 0.0005, `${name} eases into landing`);
+    }
+});
+
+test('presetKeyframes preserves street-level and regional zoom levels across presets', async () => {
+    const { cameraPresets, presetKeyframes } = await import('../../resources/js/data/camera-presets.ts');
+    const stops = [
+        { id: 'street', name: 'Landmark', lng: 2.2945, lat: 48.8584, zoom: 15, icon: 'pin', boundaryColor: '#fff' },
+        { id: 'regional', name: 'Region', lng: 104.92, lat: 12.50, zoom: 7, icon: 'pin', boundaryColor: '#fff' },
+    ];
+    for (const preset of cameraPresets) {
+        const frames = presetKeyframes(preset, stops);
+        assert.ok(frames.street.zoom >= 15 && frames.street.zoom <= 17, `${preset.id} keeps street zoom`);
+        assert.ok(frames.regional.zoom >= 7 && frames.regional.zoom <= 8, `${preset.id} keeps regional zoom`);
+    }
 });

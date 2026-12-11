@@ -1,5 +1,5 @@
-import { cameraEasings, createKeyframe } from '@/data/camera-presets';
-import { angularDelta, cinematicFrame, cruiseZoom, greatCirclePoint } from '@/data/flight-math';
+import { cameraEasings, createKeyframe, flightProfileForEasing } from '@/data/camera-presets';
+import { angularDelta, cinematicFrame, cruiseZoom, earthOpeningFrame, greatCirclePoint } from '@/data/flight-math';
 import type { FlightProfile, FlightViewport } from '@/data/flight-math';
 import { holdFrame } from '@/data/hold-motion';
 import { durationLimits, travelDefaults } from '@/data/routes';
@@ -22,7 +22,7 @@ type Flight = Span & {
     from: CameraFraming;
     to: CameraFraming;
     easing: CameraKeyframe['easing'];
-    arc?: { profile: FlightProfile; cruise: number; final: boolean };
+    arc?: { profile: FlightProfile; cruise: number; final: boolean; opening?: boolean };
     destinationId: string;
 };
 type Hold = Span & { type: 'hold'; framing: CameraFraming; motion: NonNullable<CameraKeyframe['holdMotion']>; destinationId: string };
@@ -64,11 +64,21 @@ export function buildTimeline(
 
         if (flightSeconds > 0) {
             total += flightSeconds;
-            const origin = previous ?? { center: target.center, zoom: 2, pitch: 0, bearing: 0 };
-            const profile = keyframe.easing === 'Smooth' ? 'cinematic' : keyframe.easing === 'Glide' ? 'glide' : keyframe.easing === 'Atlas' ? 'atlas' : undefined;
-            const arc: Flight['arc'] = profile && previous && (incoming?.travelMode === 'Fly' || incoming?.kind === 'Move')
-                ? { profile, cruise: cruiseZoom(origin, target, viewport, profile), final: index === trip.destinations.length - 1 }
-                : undefined;
+            const profile = flightProfileForEasing(keyframe.easing);
+            let origin: CameraFraming;
+            let arc: Flight['arc'];
+            if (!previous) {
+                const openingProfile = profile ?? 'cinematic';
+                const sweep = openingProfile === 'atlas' ? 8 : 16;
+                origin = { center: target.center, zoom: Math.min(2.2, target.zoom), pitch: 0, bearing: target.bearing - sweep };
+                arc = { profile: openingProfile, cruise: target.zoom, final: index === trip.destinations.length - 1, opening: true };
+            } else {
+                origin = previous;
+                const liftScale = incoming?.travelMode === 'Fly' || incoming?.kind === 'Move' ? 1 : 0.6;
+                arc = profile
+                    ? { profile, cruise: cruiseZoom(origin, target, viewport, profile, liftScale), final: index === trip.destinations.length - 1 }
+                    : undefined;
+            }
             flight = { type: 'flight', start, end: total, from: origin, to: target, easing: keyframe.easing, arc, destinationId: destination.id };
             blocks.push(flight);
             cameraBlocks.push(flight);
@@ -128,6 +138,7 @@ export function cameraAtTime(trip: TripTiming, time: number, timeline = buildTim
 
     const { start, end, from, to, easing, arc } = block;
     const fraction = Math.max(0, time - start) / (end - start);
+    if (arc?.opening) return earthOpeningFrame(from, to, fraction, arc.profile);
     if (arc) return cinematicFrame(from, to, fraction, arc.cruise, arc.profile, arc.final);
     const progress = cameraEasings[easing](fraction);
     const interpolate = (a: number, b: number) => a + (b - a) * progress;

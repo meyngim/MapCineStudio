@@ -2,7 +2,7 @@ import type { Coordinate } from '@/data/routes';
 
 export type FlightFrame = { center: Coordinate; zoom: number; pitch: number; bearing: number };
 export type FlightViewport = { width: number; height: number };
-export type FlightProfile = 'cinematic' | 'glide' | 'atlas';
+export type FlightProfile = 'cinematic' | 'glide' | 'atlas' | 'push' | 'dive';
 
 export const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 export const angularDelta = (from: number, to: number) => ((to - from + 180) % 360 + 360) % 360 - 180;
@@ -42,8 +42,25 @@ export function distanceKm(from: Coordinate, to: Coordinate) {
     return 6371.0088 * 2 * Math.asin(clamp(Math.hypot(...start.map((value, index) => value - end[index])) / 2, 0, 1));
 }
 
+export function routeBearing(from: Coordinate, to: Coordinate): number {
+    if (distanceKm(from, to) < 1e-4) return 0;
+    const lat1 = from[1] * Math.PI / 180;
+    const lat2 = to[1] * Math.PI / 180;
+    const dLng = (to[0] - from[0]) * Math.PI / 180;
+    const y = Math.sin(dLng) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+    return angularDelta(0, Math.atan2(y, x) * 180 / Math.PI);
+}
+
 export function recommendedFlightSeconds(km: number) {
     return clamp(1.6 + .78 * Math.log2(1 + km / 20), 1.6, 10);
+}
+
+export function recommendedLegSeconds(km: number, mode: 'Fly' | 'Drive' | 'Walk' | 'Sail' | 'Transit' | 'Move'): number {
+    if (mode === 'Fly') return Math.round(recommendedFlightSeconds(km) * 10) / 10;
+    if (mode === 'Move') return Math.round(clamp(1.6 + 0.65 * Math.log2(1 + km / 12), 1.6, 5.5) * 10) / 10;
+    if (mode === 'Walk') return Math.round(clamp(2.2 + 0.55 * Math.log2(1 + km / 1), 2.2, 4.8) * 10) / 10;
+    return Math.round(clamp(2.0 + 0.68 * Math.log2(1 + km / 15), 2.0, 6.0) * 10) / 10;
 }
 
 export function minimumFlightSeconds(km: number) {
@@ -51,9 +68,11 @@ export function minimumFlightSeconds(km: number) {
 }
 
 const setups = {
-    cinematic: { padding: .72, lift: .75, travelLead: .10, travelEnd: .90, cruiseIn: .33, cruiseOut: .57, pitchCap: 28 },
-    glide: { padding: .84, lift: .36, travelLead: .06, travelEnd: .92, cruiseIn: .40, cruiseOut: .51, pitchCap: 22 },
-    atlas: { padding: .58, lift: 1.15, travelLead: .12, travelEnd: .88, cruiseIn: .30, cruiseOut: .66, pitchCap: 10 },
+    cinematic: { padding: .72, lift: .75, travelLead: .10, travelEnd: .90, cruiseIn: .33, cruiseOut: .57, pitchCap: 30, bank: 10 },
+    glide: { padding: .84, lift: .42, travelLead: .06, travelEnd: .92, cruiseIn: .38, cruiseOut: .54, pitchCap: 26, bank: 7 },
+    atlas: { padding: .58, lift: 1.15, travelLead: .12, travelEnd: .88, cruiseIn: .30, cruiseOut: .66, pitchCap: 12, bank: 4 },
+    push: { padding: .80, lift: .48, travelLead: .08, travelEnd: .90, cruiseIn: .36, cruiseOut: .56, pitchCap: 24, bank: 5 },
+    dive: { padding: .76, lift: .95, travelLead: .07, travelEnd: .86, cruiseIn: .28, cruiseOut: .50, pitchCap: 38, bank: 14 },
 } as const;
 
 function mercatorY(latitude: number) {
@@ -61,7 +80,7 @@ function mercatorY(latitude: number) {
     return .5 - Math.asinh(Math.tan(radians)) / (2 * Math.PI);
 }
 
-export function cruiseZoom(from: FlightFrame, to: FlightFrame, view: FlightViewport, profile: FlightProfile) {
+export function cruiseZoom(from: FlightFrame, to: FlightFrame, view: FlightViewport, profile: FlightProfile, liftScale = 1) {
     const setup = setups[profile];
     const [midLng, midLat] = greatCirclePoint(from.center, to.center, .5);
     let halfX = 0;
@@ -91,7 +110,7 @@ export function cruiseZoom(from: FlightFrame, to: FlightFrame, view: FlightViewp
         Math.max(1, view.height) * setup.padding * Math.cos(pitch) / (512 * Math.max(1e-9, 2 * (halfY + halfX * rotation))),
     ));
     const km = distanceKm(from.center, to.center);
-    const highAltitude = Math.min(from.zoom, to.zoom) - setup.lift * clamp(Math.log2(1 + km / 15) / 4, 0, 1);
+    const highAltitude = Math.min(from.zoom, to.zoom) - setup.lift * liftScale * clamp(Math.log2(1 + km / 15) / 4, 0, 1);
     return clamp(Math.min(fit, highAltitude), 0, 22);
 }
 
@@ -115,10 +134,32 @@ export function cinematicFrame(
     const rising = 1 - ascent;
     const enRoute = (1 - rising) * (1 - descent);
     const cruisePitch = Math.min(setup.pitchCap, Math.max(from.pitch, to.pitch));
+    const baseBearing = from.bearing + angularDelta(from.bearing, to.bearing) * smootherStep(t);
+    let bearing = baseBearing;
+    if (distanceKm(from.center, to.center) > 0.5) {
+        const bankEnvelope = Math.sin(Math.PI * t) ** 2;
+        const headingOffset = clamp(angularDelta(baseBearing, routeBearing(from.center, to.center)), -setup.bank, setup.bank);
+        bearing = baseBearing + headingOffset * bankEnvelope;
+    }
     return {
         center: greatCirclePoint(from.center, to.center, travel),
         zoom: from.zoom * rising + cruise * enRoute + to.zoom * (1 - rising) * descent,
         pitch: from.pitch * rising + cruisePitch * enRoute + to.pitch * (1 - rising) * descent,
-        bearing: from.bearing + angularDelta(from.bearing, to.bearing) * smootherStep(t),
+        bearing,
+    };
+}
+
+export function earthOpeningFrame(origin: FlightFrame, target: FlightFrame, t: number, profile: FlightProfile = 'cinematic'): FlightFrame {
+    if (t <= 0) return origin;
+    if (t >= 1) return target;
+    void profile;
+    const zoomT = smootherStep(Math.pow(clamp(t, 0, 1), 0.88));
+    const pitchT = smootherStep((t - 0.32) / 0.68);
+    const bearingT = smootherStep(t);
+    return {
+        center: greatCirclePoint(origin.center, target.center, smootherStep(t)),
+        zoom: origin.zoom + (target.zoom - origin.zoom) * zoomT,
+        pitch: origin.pitch + (target.pitch - origin.pitch) * pitchT,
+        bearing: origin.bearing + angularDelta(origin.bearing, target.bearing) * bearingT,
     };
 }

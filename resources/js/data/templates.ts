@@ -1,12 +1,13 @@
 import { circlePolygon } from '@/data/boundaries';
-import { cameraPresets, createKeyframe, presetKeyframes } from '@/data/camera-presets';
+import { cameraPresets, createKeyframe, presetKeyframes, routeAlignedBearing } from '@/data/camera-presets';
 import type { CameraPresetId } from '@/data/camera-presets';
+import { distanceKm, recommendedLegSeconds } from '@/data/flight-math';
 import { connectDestinations, defaultBoundaryColor } from '@/data/routes';
 import type { Coordinate } from '@/data/routes';
 import { buildTimeline } from '@/data/timeline';
 import type { Timeline } from '@/data/timeline';
 import { defaultThemeSettings } from '@/data/themes';
-import type { Callout, Destination, FlowArrow, Highlight, RouteSegment } from '@/types/project';
+import type { Callout, CameraKeyframe, Destination, FlowArrow, Highlight, RouteSegment } from '@/types/project';
 import { emptyProjectData, parseProjectData } from '@/stores/project-data';
 import type { ProjectData } from '@/stores/project-data';
 import { buildTemplate, templateSpecs } from '@/data/template-library';
@@ -33,14 +34,35 @@ function makeDestinations(stops: TemplateStop[]): Destination[] {
     }));
 }
 
-function makeRoutes(destinations: Destination[], change?: (route: RouteSegment) => RouteSegment): RouteSegment[] {
+function legDuration(
+    destinations: Destination[],
+    route: RouteSegment,
+    index: number,
+    mode: Parameters<typeof recommendedLegSeconds>[1],
+): number {
+    const from = destinations.find((stop) => stop.id === route.fromId) ?? destinations[index];
+    const to = destinations.find((stop) => stop.id === route.toId) ?? destinations[index + 1];
+    return from && to
+        ? recommendedLegSeconds(distanceKm([from.lng, from.lat], [to.lng, to.lat]), mode)
+        : route.duration;
+}
+
+function makeRoutes(destinations: Destination[], change?: (route: RouteSegment, index: number) => RouteSegment): RouteSegment[] {
     const routes = connectDestinations(destinations, []);
     return change ? routes.map(change) : routes;
 }
 
-function makeKeyframes(presetId: CameraPresetId, destinations: Destination[]) {
+function makeKeyframes(
+    presetId: CameraPresetId,
+    destinations: Destination[],
+    customize?: (frame: CameraKeyframe, index: number, destination: Destination) => Partial<CameraKeyframe>,
+) {
     const preset = cameraPresets.find((option) => option.id === presetId) ?? cameraPresets[0];
-    return { keyframes: presetKeyframes(preset, destinations), earthZoomOpening: preset.earthZoomOpening };
+    const base = presetKeyframes(preset, destinations);
+    const keyframes = customize
+        ? Object.fromEntries(destinations.map((stop, index) => [stop.id, { ...base[stop.id], ...customize(base[stop.id], index, stop) }]))
+        : base;
+    return { keyframes, earthZoomOpening: preset.earthZoomOpening };
 }
 
 function baseProject(title: string, themeId: string): ProjectData {
@@ -75,8 +97,17 @@ function newsLocator(): ProjectData {
     const project: ProjectData = {
         ...baseProject('News locator — Phnom Penh to Siem Reap', 'light'),
         destinations,
-        routes: makeRoutes(destinations),
-        ...makeKeyframes('slow-push-in', destinations),
+        routes: makeRoutes(destinations, (route, index) => ({
+            ...route,
+            duration: legDuration(destinations, route, index, 'Fly'),
+        })),
+        ...makeKeyframes('slow-push-in', destinations, (_frame, index) => ({
+            tilt: 24,
+            easing: 'Slow Push In',
+            holdMotion: 'push',
+            holdSeconds: index === 1 ? 2.3 : 1.8,
+        })),
+        earthZoomOpening: true,
     };
     const timeline = buildTimeline(project);
     const callout = holdCallout(timeline, 0, 'breaking-news', 'Breaking news', 'label');
@@ -91,8 +122,18 @@ function tradeFlow(): ProjectData {
     const project: ProjectData = {
         ...baseProject('Trade flow — Phnom Penh to Beijing', 'dark'),
         destinations,
-        routes: makeRoutes(destinations, (route) => ({ ...route, duration: 4 })),
-        ...makeKeyframes('globe-to-street', destinations),
+        routes: makeRoutes(destinations, (route, index) => ({
+            ...route,
+            duration: legDuration(destinations, route, index, 'Fly'),
+        })),
+        ...makeKeyframes('globe-to-street', destinations, (_frame, index) => ({
+            tilt: 30,
+            bearing: routeAlignedBearing(destinations, index, 16),
+            easing: 'Smooth',
+            holdMotion: index === 1 ? 'push' : 'float',
+            holdSeconds: index === 1 ? 2.4 : 1.6,
+        })),
+        earthZoomOpening: true,
     };
     const timeline = buildTimeline(project);
     const callout = holdCallout(timeline, 1, 'trade-value', '$2.4B trade', 'number');
@@ -113,8 +154,19 @@ function warExplainer(): ProjectData {
         ...baseProject('War explainer — Kyiv to Kharkiv', 'dark'),
         destinations,
         // Camera-only moves: no route line, no vehicle — the story is the move.
-        routes: makeRoutes(destinations, (route) => ({ ...route, kind: 'Move', duration: 3, showLine: false, movingIcon: 'none' })),
-        ...makeKeyframes('pan-across', destinations),
+        routes: makeRoutes(destinations, (route, index) => ({
+            ...route,
+            kind: 'Move',
+            duration: legDuration(destinations, route, index, 'Move'),
+            showLine: false,
+            movingIcon: 'none',
+        })),
+        ...makeKeyframes('pan-across', destinations, (_frame, index) => ({
+            easing: 'Atlas',
+            tilt: 16,
+            holdMotion: 'push',
+            holdSeconds: index === 1 ? 2.3 : 1.8,
+        })),
     };
     const timeline = buildTimeline(project);
     const callout = holdCallout(timeline, 1, 'frontline', 'Frontline', 'label');
@@ -135,8 +187,18 @@ function travelRoute(): ProjectData {
     const project: ProjectData = {
         ...baseProject('Travel route — Siem Reap to Singapore', 'minimal'),
         destinations,
-        routes: makeRoutes(destinations),
-        ...makeKeyframes('flyover', destinations),
+        routes: makeRoutes(destinations, (route, index) => ({
+            ...route,
+            duration: legDuration(destinations, route, index, 'Fly'),
+        })),
+        ...makeKeyframes('flyover', destinations, (_frame, index) => ({
+            tilt: 36,
+            bearing: routeAlignedBearing(destinations, index, 16),
+            easing: 'Smooth',
+            holdMotion: index === destinations.length - 1 ? 'orbit' : 'float',
+            holdSeconds: index === destinations.length - 1 ? 2.4 : 1.6,
+        })),
+        earthZoomOpening: true,
     };
     const timeline = buildTimeline(project);
     const callout = holdCallout(timeline, 3, 'arriving-singapore', 'Singapore', 'label');
@@ -150,11 +212,19 @@ function cityFlyover(): ProjectData {
         { id: 'notre-dame', name: 'Notre-Dame', lng: 2.3499, lat: 48.8529, zoom: 15 },
         { id: 'arc-de-triomphe', name: 'Arc de Triomphe', lng: 2.295, lat: 48.8738, zoom: 15 },
     ]);
+    const droneBearings = [-18, -6, 10, 24];
     const project: ProjectData = {
         ...baseProject('City flyover — Paris landmarks', 'satellite'),
         destinations,
-        routes: makeRoutes(destinations, (route) => ({ ...route, duration: 2.5 })),
-        ...makeKeyframes('flyover', destinations),
+        routes: makeRoutes(destinations, (route) => ({ ...route, duration: 2.8 })),
+        ...makeKeyframes('flyover', destinations, (_frame, index, stop) => ({
+            zoom: stop.zoom,
+            easing: 'Glide',
+            tilt: 54,
+            bearing: droneBearings[index] ?? 0,
+            holdMotion: 'orbit',
+            holdSeconds: index === destinations.length - 1 ? 2.4 : 1.9,
+        })),
     };
     const timeline = buildTimeline(project);
     const callout = holdCallout(timeline, 0, 'paris', 'Paris', 'label');
@@ -186,7 +256,14 @@ function poipetInsider(): ProjectData {
         destinations,
         earthZoomOpening: true,
         keyframes: Object.fromEntries(destinations.map((stop, index) => [
-            stop.id, { ...createKeyframe(stop), holdSeconds: holds[index], tilt: index === 2 || index === 3 ? 22 : 12 },
+            stop.id, {
+                ...createKeyframe(stop),
+                holdSeconds: holds[index],
+                tilt: index === 2 || index === 3 ? 34 : index === 6 ? 28 : 22,
+                bearing: routeAlignedBearing(destinations, index, 14),
+                easing: 'Smooth',
+                holdMotion: index === 6 ? 'push' : 'float',
+            },
         ])),
         routes: makeRoutes(destinations).map((route, index) => ({
             ...route, duration: durations[index],
@@ -230,7 +307,7 @@ export const templates: MapTemplate[] = [
     {
         id: 'news-locator', name: 'News locator', category: 'News',
         description: 'A breaking-news locator that moves between two cities. Swap in your own places and the story follows.',
-        meta: '2 stops · Slow Push In',
+        meta: '2 stops · Earth zoom · Slow Push In',
         project: parseProjectData(newsLocator()),
     },
     {
@@ -242,19 +319,19 @@ export const templates: MapTemplate[] = [
     {
         id: 'war-explainer', name: 'War & conflict explainer', category: 'Explainer',
         description: 'Camera-only moves between two places, no route line. Add highlights and callouts as the frontline moves.',
-        meta: '2 stops · Pan Across · Camera-only moves',
+        meta: '2 stops · Atlas pan · Camera-only moves',
         project: parseProjectData(warExplainer()),
     },
     {
         id: 'travel-route', name: 'Travel route', category: 'Travel',
         description: 'A four-stop trip down through Southeast Asia. Replace the stops with your own journey.',
-        meta: '4 stops · Flyover',
+        meta: '4 stops · Earth zoom · Flyover',
         project: parseProjectData(travelRoute()),
     },
     {
         id: 'city-flyover', name: 'City flyover', category: 'Real estate',
         description: 'A close flyover of Paris landmarks on the satellite theme. A preview of the v2 3D city feel — swap in your city.',
-        meta: '4 stops · Flyover · Satellite',
+        meta: '4 stops · Glide flyover · Satellite',
         project: parseProjectData(cityFlyover()),
     },
     ...templateSpecs.map((spec): MapTemplate => {
