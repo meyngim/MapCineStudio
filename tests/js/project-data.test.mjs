@@ -19,7 +19,7 @@ test('anything that is not an object parses to an empty project', () => {
 
 test('an empty object parses to a valid empty project', () => {
     const project = parseProjectData({});
-    assert.equal(project.version, 1);
+    assert.equal(project.version, emptyProjectData().version);
     assert.equal(project.title, 'Untitled map');
     assert.deepEqual(project.destinations, []);
     assert.deepEqual(project.highlights, []);

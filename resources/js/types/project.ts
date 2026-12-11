@@ -35,6 +35,10 @@ export type CameraKeyframe = {
     holdMotion?: HoldMotion;
     flightSpeed: number;
     easing: CameraEasing;
+    // Where the camera looks while at this place, when "Use this view" framed
+    // it off-center. Missing means the camera centers on the place itself.
+    // Added in project version 2.
+    center?: [longitude: number, latitude: number];
 };
 
 export type KeyframeChanges = Partial<Omit<CameraKeyframe, 'destinationId'>>;

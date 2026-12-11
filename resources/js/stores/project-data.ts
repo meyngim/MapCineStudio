@@ -3,13 +3,15 @@ import type { ThemeSettings } from '@/data/themes';
 import { getTripCameraPreset, inferTripCameraPreset } from '@/data/trip-pacing';
 import type { TripCameraPresetId } from '@/data/trip-pacing';
 import type { Callout, CameraEasing, CameraKeyframe, CustomPin, Destination, FlowArrow, Highlight, NarrationMarker, NarrationMetadata, RouteSegment } from '@/types/project';
+import { currentProjectVersion, migrateProject } from '@/stores/project-migrations';
 
 // The project format: one JSON object, stored as ONE JSON column in MySQL
 // (projects.data) and as one localStorage value for guests. The audio blob
 // itself is never in here — only narration metadata and, for signed-in users,
-// the URL the audio can be fetched back from.
+// the URL the audio can be fetched back from. Older saved versions are
+// upgraded on load by project-migrations.ts.
 export type ProjectData = {
-    version: 1;
+    version: typeof currentProjectVersion;
     title: string;
     destinations: Destination[];
     routes: RouteSegment[];
@@ -27,7 +29,7 @@ export type ProjectData = {
 
 export function emptyProjectData(): ProjectData {
     return {
-        version: 1,
+        version: currentProjectVersion,
         title: 'Untitled map',
         destinations: [],
         routes: [],
@@ -48,7 +50,7 @@ type ProjectFields = Pick<ProjectData, 'title' | 'destinations' | 'routes' | 'ke
 
 export function collectProjectData(state: ProjectFields): ProjectData {
     return {
-        version: 1,
+        version: currentProjectVersion,
         title: state.title,
         destinations: state.destinations,
         routes: state.routes,
@@ -136,9 +138,15 @@ function parseKeyframes(value: unknown): Record<string, CameraKeyframe> {
             holdMotion: item.holdMotion === 'float' || item.holdMotion === 'push' || item.holdMotion === 'orbit' ? item.holdMotion : 'none',
             flightSpeed: asNumber(item.flightSpeed, 1),
             easing: easings.includes(item.easing as CameraEasing) ? item.easing as CameraEasing : 'Smooth',
+            ...(isCoordinate(item.center) ? { center: [item.center[0], item.center[1]] as [number, number] } : {}),
         };
     }
     return keyframes;
+}
+
+function isCoordinate(value: unknown): value is [number, number] {
+    return Array.isArray(value) && value.length === 2 && value.every((part) => typeof part === 'number' && Number.isFinite(part))
+        && Math.abs(value[1]) <= 90;
 }
 
 function parseHighlights(value: unknown): Highlight[] {
@@ -233,16 +241,17 @@ function parseNarration(value: unknown): NarrationMetadata | undefined {
     return { filename: value.filename, duration: value.duration as number, markers };
 }
 
-export function parseProjectData(value: unknown): ProjectData {
+export function parseProjectData(input: unknown): ProjectData {
     const fallback = emptyProjectData();
-    if (!isRecord(value)) return fallback;
+    if (!isRecord(input)) return fallback;
+    const value = migrateProject(input);
     const narration = parseNarration(value.narration);
     const audioUrl = asString(value.narrationAudioUrl);
     const destinations = parseDestinations(value.destinations);
     const keyframes = parseKeyframes(value.keyframes);
     const tripCameraPreset = 'tripCameraPreset' in value ? getTripCameraPreset(value.tripCameraPreset)?.id : inferTripCameraPreset(destinations, keyframes);
     return {
-        version: 1,
+        version: currentProjectVersion,
         title: asString(value.title, fallback.title) || fallback.title,
         destinations,
         routes: parseRoutes(value.routes),

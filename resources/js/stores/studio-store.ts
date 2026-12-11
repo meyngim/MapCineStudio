@@ -7,7 +7,9 @@ import { isBundledNarration, templates } from '@/data/templates';
 import { defaultThemeSettings, readThemeSettings } from '@/data/themes';
 import type { CustomThemeDraft, LabelLanguage, ThemeLayers, ThemeSettings } from '@/data/themes';
 import { buildTimeline, cameraAtTime } from '@/data/timeline';
-import { getTripCameraPreset, retimeCameraTrip } from '@/data/trip-pacing';
+import { getTripCameraPreset, resetSceneKeyframe, retimeCameraTrip } from '@/data/trip-pacing';
+import { viewToKeyframe, withoutCenter } from '@/data/scene-view';
+import type { CameraView } from '@/data/scene-view';
 import type { TripCameraPresetId } from '@/data/trip-pacing';
 import type { StudioToolId } from '@/components/mapcine/studio/StudioToolbar';
 import type { Callout, CameraKeyframe, CustomPin, Destination, DestinationActions, DestinationDraft, FlowArrow, Highlight, KeyframeChanges, NarrationMetadata, RouteChanges, RouteSegment } from '@/types/project';
@@ -50,6 +52,9 @@ export interface StudioStore {
     splitBlock: (kind: 'camera' | 'route', id: string, time: number) => string | undefined;
     changeRoute: (id: string, changes: RouteChanges) => void;
     changeKeyframe: (id: string, changes: KeyframeChanges) => void;
+    // "Use this view": one scene takes the map's current camera. Nothing else changes.
+    setSceneView: (id: string, view: CameraView) => void;
+    resetScene: (id: string) => void;
     setFlightEasing: (ids: string[], easing: CameraKeyframe['easing']) => void;
     applyPreset: (id: CameraPresetId) => void;
     applyTripCameraPreset: (id: TripCameraPresetId) => void;
@@ -228,7 +233,7 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
                 const firstDuration = (time - span.start) * stop.keyframe.flightSpeed;
                 destinations.splice(index, 0, duplicate);
                 keyframes[newId] = {
-                    ...stop.keyframe, destinationId: newId, holdSeconds: 0, zoom: frame.zoom, tilt: frame.pitch, bearing: frame.bearing,
+                    ...withoutCenter(stop.keyframe), destinationId: newId, holdSeconds: 0, zoom: frame.zoom, tilt: frame.pitch, bearing: frame.bearing,
                 };
                 routes.splice(index - 1, 1,
                     { ...source, id: `${source.fromId}:${newId}`, toId: newId, duration: firstDuration },
@@ -395,6 +400,24 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
                     return next;
                 }),
             }), group);
+        },
+        setSceneView(id, view) {
+            editProject((state) => {
+                const stop = state.destinations.find((destination) => destination.id === id);
+                const keyframe = state.keyframes[id];
+                if (!stop || !keyframe) return state;
+                const { center, ...framing } = viewToKeyframe(stop, view);
+                const next = { ...withoutCenter(keyframe), ...framing, ...(center ? { center } : {}) };
+                return { keyframes: { ...state.keyframes, [id]: next } };
+            });
+        },
+        resetScene(id) {
+            editProject((state) => {
+                const index = state.destinations.findIndex((destination) => destination.id === id);
+                const keyframe = state.keyframes[id];
+                if (index < 0 || !keyframe) return state;
+                return { keyframes: { ...state.keyframes, [id]: resetSceneKeyframe(state.destinations, index, keyframe, state.tripCameraPreset) } };
+            });
         },
         changeKeyframe(id, changes) {
             const fields = Object.keys(changes).sort();

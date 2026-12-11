@@ -1,6 +1,7 @@
 import { createKeyframe, cameraLimits } from '@/data/camera-presets';
 import { angularDelta, clamp, distanceKm, minimumFlightSeconds, recommendedFlightSeconds } from '@/data/flight-math';
 import { durationLimits, travelDefaults } from '@/data/routes';
+import { withoutCenter } from '@/data/scene-view';
 import type { Coordinate } from '@/data/routes';
 import type { Callout, CameraEasing, CameraKeyframe, Destination, Highlight, NarrationMetadata, TripTiming } from '@/types/project';
 
@@ -27,7 +28,7 @@ export function describeTripCameraStyle(id: unknown, destinations: Destination[]
     const customizedStops = destinations.flatMap((stop, index) => {
         const actual = keyframes[stop.id];
         const baseline = frameFor(preset, stop, index, destinations);
-        const differs = !actual || actual.easing !== baseline.easing
+        const differs = !actual || actual.easing !== baseline.easing || !!actual.center
             || (['zoom', 'tilt', 'bearing'] as const).some((field) => Math.abs(actual[field] - baseline[field]) > .005);
         return differs ? [stop.id] : [];
     });
@@ -105,8 +106,9 @@ function frameFor(preset: TripPreset, stop: Destination, index: number, stops: D
     const directionFrom = stops[Math.max(0, index - 1)];
     const directionTo = stops[Math.min(stops.length - 1, index + 1)];
     const east = angularDelta(directionFrom.lng, directionTo.lng);
+    // A preset frames each place itself, so a custom view centre is dropped.
     return {
-        ...createKeyframe(stop), ...current,
+        ...createKeyframe(stop), ...withoutCenter(current ?? createKeyframe(stop)),
         // Area stops stay regional; a street-scale stop doesn't get an extreme zoom.
         zoom: clamp(stop.zoom + preset.zoom + (last ? .6 : 0), preset.id === 'wide-atlas' ? 2.5 : 3, preset.id === 'wide-atlas' ? 10 : 13),
         tilt: last ? Math.round(preset.tilt * .6) : preset.tilt,
@@ -114,6 +116,17 @@ function frameFor(preset: TripPreset, stop: Destination, index: number, stops: D
         easing: preset.easing,
         flightSpeed: 1,
     };
+}
+
+// The camera a scene gets back from "Reset this scene": the trip style's
+// framing when one is applied, otherwise a straight-down view of the place.
+// Timing (how long it stays, how fast it travels) is kept.
+export function resetSceneKeyframe(stops: Destination[], index: number, current: CameraKeyframe, presetId?: TripCameraPresetId): CameraKeyframe {
+    const stop = stops[index];
+    const preset = getTripCameraPreset(presetId);
+    const timing = { holdSeconds: current.holdSeconds, flightSpeed: current.flightSpeed, holdMotion: current.holdMotion };
+    if (preset && stops.length > 1) return { ...frameFor(preset, stop, index, stops), ...timing };
+    return { ...createKeyframe(stop), ...timing, easing: current.easing };
 }
 
 export function retimeCameraTrip(trip: CameraTrip, seconds?: number, presetId?: TripCameraPresetId) {

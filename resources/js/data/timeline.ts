@@ -3,6 +3,7 @@ import { angularDelta, cinematicFrame, cruiseZoom, greatCirclePoint } from '@/da
 import type { FlightProfile, FlightViewport } from '@/data/flight-math';
 import { holdFrame } from '@/data/hold-motion';
 import { durationLimits, travelDefaults } from '@/data/routes';
+import { sceneView } from '@/data/scene-view';
 import type { Coordinate } from '@/data/routes';
 import type { Callout, CameraKeyframe, Destination, FlowArrow, Highlight, NarrationMarker, OverlayTiming, RouteSegment, TripTiming } from '@/types/project';
 
@@ -40,7 +41,7 @@ type TimelineStop = Span & {
 export type Timeline = ReturnType<typeof buildTimeline>;
 
 function framing(destination: Destination, keyframe: CameraKeyframe): CameraFraming {
-    return { center: [destination.lng, destination.lat], zoom: keyframe.zoom, pitch: keyframe.tilt, bearing: keyframe.bearing };
+    return sceneView(destination, keyframe);
 }
 
 export function buildTimeline(
