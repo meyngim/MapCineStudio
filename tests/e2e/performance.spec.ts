@@ -17,19 +17,24 @@ async function openPoipet(page: Page) {
 
 test('playback has no long task above 200 ms', async ({ page }) => {
     test.setTimeout(90_000);
-    await openPoipet(page);
-    await page.evaluate(() => {
-        const store = window as unknown as { __longTasks: number[] };
+    // Every long task is recorded with its start time; only those that start
+    // after Play count. Loading the page has its own long tasks (dev server,
+    // emulated GPU), and on a busy machine they can run past the wait below.
+    await page.addInitScript(() => {
+        const store = window as unknown as { __longTasks: { start: number; duration: number }[] };
         store.__longTasks = [];
         new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) store.__longTasks.push(Math.round(entry.duration));
-        }).observe({ type: 'longtask' });
+            for (const entry of list.getEntries()) store.__longTasks.push({ start: entry.startTime, duration: Math.round(entry.duration) });
+        }).observe({ type: 'longtask', buffered: true });
     });
+    await openPoipet(page);
+    const playedAt = await page.evaluate(() => performance.now());
     await page.getByRole('button', { name: 'Play timeline' }).click();
     await expect(page.getByRole('button', { name: 'Pause timeline' })).toBeVisible();
     await page.waitForTimeout(10_000);
     await page.getByRole('button', { name: 'Pause timeline' }).click();
-    const tasks = await page.evaluate(() => (window as unknown as { __longTasks: number[] }).__longTasks);
+    const tasks = await page.evaluate((since) => (window as unknown as { __longTasks: { start: number; duration: number }[] }).__longTasks
+        .filter((task) => task.start >= since).map((task) => task.duration), playedAt);
     test.info().annotations.push({ type: 'long tasks during 10 s of playback', description: tasks.length ? `${tasks.length}, longest ${Math.max(...tasks)} ms` : 'none' });
     expect(Math.max(0, ...tasks)).toBeLessThanOrEqual(200);
 });

@@ -18,4 +18,11 @@ export default defineConfig({
         screenshot: 'only-on-failure',
     },
     outputDir: 'storage/app/playwright-results',
+    // The performance budget runs on its own after the other tests, so the
+    // CPU is not shared with exports in other workers while it measures.
+    // Run it alone with: npx playwright test performance --no-deps
+    projects: [
+        { name: 'studio', testIgnore: /performance\.spec\.ts/ },
+        { name: 'performance', testMatch: /performance\.spec\.ts/, dependencies: ['studio'] },
+    ],
 });

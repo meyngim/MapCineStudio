@@ -24,9 +24,18 @@ export function usePlayback({ trip, timeline, audio, onTimeJump }: PlaybackOptio
     const [frameVersion, setFrameVersion] = useState(0);
     const playbackSignature = useMemo(() => JSON.stringify(timeline.cameraBlocks), [timeline]);
 
+    // While playing, the map moves on its own every frame; React only needs
+    // the time for the playhead, story layer and strip, so it re-renders the
+    // studio at most 30 times a second (V7 performance). Seeks, pauses and
+    // the last frame always update at once.
+    const lastRender = useRef(0);
     function updateTime(seconds: number, running: boolean, seek = false) {
         currentTime.current = seconds;
-        setTime(seconds);
+        const now = performance.now();
+        if (!running || seek || now - lastRender.current >= 1000 / 30) {
+            lastRender.current = now;
+            setTime(seconds);
+        }
         onTimeJump();
         audio.sync(seconds, running, seek);
     }
