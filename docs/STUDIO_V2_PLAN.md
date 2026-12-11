@@ -141,3 +141,14 @@ V0 first. V1 and V2 can overlap after V0. V3 needs V2 (scenes). V4 needs V3 (anc
 3. Audience for templates and copy: travelers and creators and news and explainers, equally (default, not asked).
 4. The AI "Describe your story" helper is out of scope and removed from V5.
 5. Start order: V0, then V1.
+
+## 8. Deviations made while building (and why)
+
+Each phase may change the plan where a simpler path is better for beginners. They are listed here so the plan stays honest.
+
+V2:
+- **Camera styles change the whole video.** The plan implied per-scene styles. The engine's presets always set every place (the old "Style for this place" label was wrong, and is now "Preset for all places" in Advanced). Per scene, the beginner picks "Movement while here" (Still, Float, Push in, Circle) and frames the view with Use this view.
+- **Scene pictures are not saved.** A scene card shows a real picture once the map has shown that scene in this session (selecting it, or Use this view). Before that it shows a drawn view that tilts and turns with the scene's camera. Pictures stay out of the project JSON so saved projects do not grow.
+- **The "Scene length" handle changes how long the camera stays.** Travel time between places stays on the Route tool and in Advanced, because it depends on the travel mode.
+- **Project version 2.** Use this view can frame a scene off-centre, so a keyframe may store `center`. This needed a version bump earlier than planned (the plan only expected one in V3).
+- **Map navigator buttons use plain words** (Closer, Farther, More angle, Less angle, Flat and north up), with the camera term in the tooltip.
