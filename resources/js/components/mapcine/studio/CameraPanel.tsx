@@ -46,12 +46,15 @@ type CameraPanelProps = {
     onEarthZoom: (enabled: boolean) => void;
     onPlay: () => void;
     onStop: () => void;
+    // Inside the Scenes panel's Advanced drawer the visual style cards already
+    // pick the trip style, so the drawer shows only the video length here.
+    showTripStyles?: boolean;
 };
 
 export default function CameraPanel({
     destinations, selected, earthZoomOpening, playing, playbackError, onSelect, onChange, onPreset, onEarthZoom, onPlay, onStop,
     onTripPreset, tripCameraStyle, duration, durationBounds, hasNarration, onDuration,
-    flightLabel, flightCount, allFlightEasing, onFlightEasing, onHoldMotion, onPreviewMotion,
+    flightLabel, flightCount, allFlightEasing, onFlightEasing, onHoldMotion, onPreviewMotion, showTripStyles = true,
 }: CameraPanelProps) {
     const [durationDraft, setDurationDraft] = useState<string>();
     const [tripStatus, setTripStatus] = useState('');
@@ -109,10 +112,11 @@ export default function CameraPanel({
     }
 
     return (
-        <section aria-label="Camera" className="min-w-0 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
-            <h2 className="mb-2 font-display text-sm font-semibold">Camera</h2>
+        <section aria-label="Camera numbers" className="min-w-0 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
+            <h2 className="mb-2 font-display text-sm font-semibold">Camera numbers</h2>
             {destinations.length > 1 && (
                 <div className="mc-trip-camera">
+                    {showTripStyles && <>
                     <h3>Style for the whole video</h3>
                     <p>Pick a starting style. You can still change Closer, Angle, and Rotate at each place.</p>
                     <div className="mc-trip-presets" aria-label="Trip camera presets" role="group">
@@ -136,6 +140,7 @@ export default function CameraPanel({
                             <button type="button" disabled={playing} onClick={() => applyTripStyle(tripCameraStyle.id)} title="Restore preset framing, easing, and timing">Reapply preset</button>
                         </div>
                     ) : null}
+                    </>}
                     <form onSubmit={applyDuration}>
                         <label htmlFor="mc-trip-total">Video length (seconds)</label>
                         <div className="mc-trip-duration">
@@ -151,8 +156,8 @@ export default function CameraPanel({
                 </div>
             )}
             <fieldset disabled={playing} className="min-w-0 space-y-3 disabled:opacity-60">
-                <label className="grid gap-1 text-xs font-medium">
-                    Style for this place
+                <label className="grid gap-1 text-xs font-medium" title="Camera preset: sets framing and timing for every place">
+                    Preset for all places
                     <select
                         className={fieldClass}
                         value={preset}

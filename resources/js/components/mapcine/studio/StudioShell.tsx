@@ -6,9 +6,10 @@ import type { StudioToolId } from './StudioToolbar';
 import './studio.css';
 import './studio-sidebar.css';
 import './studio-start.css';
+import './studio-scenes.css';
 
 const panelTitles: Record<StudioToolId, string> = {
-    place: 'Places', camera: 'Camera', route: 'Travel between places',
+    place: 'Places', camera: 'Scenes', route: 'Travel between places',
     highlight: 'Highlight areas', callout: 'Text on the map', theme: 'Map appearance',
 };
 

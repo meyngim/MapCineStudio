@@ -1,0 +1,187 @@
+/* V2 Scenes: scene cards, visual camera styles with animated previews, the
+   on-map Angle and Rotate pad, the "Update scene" prompt, and Advanced drawers.
+   Colours come from the editor tokens in studio.css, so light and dark both work. */
+
+.mc-studio .mc-scenes { display: grid; gap: .8rem; min-width: 0; color: var(--mc-ink); }
+.mc-studio .mc-scenes-hint, .mc-studio .mc-scenes-empty { margin: 0; color: var(--mc-muted); font-size: .78rem; line-height: 1.45; }
+.mc-studio .mc-scenes-hint strong { color: var(--mc-ink); }
+
+.mc-studio .mc-scene-list { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+.mc-studio .mc-scene-card {
+    display: grid; gap: .35rem; padding: .35rem; border: 1px solid var(--mc-line); border-radius: 12px; background: var(--mc-card);
+}
+.mc-studio .mc-scene-card[data-selected="true"] { border-color: var(--mc-accent); box-shadow: 0 0 0 1px var(--mc-accent); }
+.mc-studio .mc-scene-open {
+    display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); align-items: center; gap: .6rem; width: 100%;
+    padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; border-radius: 9px;
+}
+.mc-studio .mc-scene-open:disabled { cursor: default; opacity: .7; }
+.mc-studio .mc-scene-thumb {
+    position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 8px;
+    background: var(--mc-stage); border: 1px solid var(--mc-line);
+}
+.mc-studio .mc-scene-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mc-studio .mc-scene-number {
+    position: absolute; left: .25rem; top: .25rem; display: grid; place-items: center; min-width: 1.25rem; height: 1.25rem;
+    padding: 0 .25rem; border-radius: 99px; background: var(--mc-action); color: #fff; font-size: .7rem; font-weight: 700;
+}
+.mc-studio .mc-scene-text { display: grid; gap: .1rem; min-width: 0; }
+.mc-studio .mc-scene-name { overflow: hidden; font-size: .84rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.mc-studio .mc-scene-meta { color: var(--mc-muted); font-size: .72rem; }
+
+/* A drawn view: the ground plane tilts and turns with the scene's camera. */
+.mc-studio .mc-scene-schematic { position: absolute; inset: 0; perspective: 90px; overflow: hidden; }
+.mc-studio .mc-scene-schematic-ground {
+    position: absolute; inset: -45%;
+    background:
+        radial-gradient(circle at 38% 42%, color-mix(in srgb, var(--mc-accent) 22%, transparent) 0 18%, transparent 19%),
+        repeating-linear-gradient(0deg, var(--mc-dot) 0 1px, transparent 1px var(--mc-grid, 12px)),
+        repeating-linear-gradient(90deg, var(--mc-dot) 0 1px, transparent 1px var(--mc-grid, 12px));
+    transform: rotateX(var(--mc-tilt, 0deg)) rotateZ(var(--mc-turn, 0deg));
+    transform-origin: 50% 55%;
+}
+.mc-studio .mc-scene-schematic-pin {
+    position: absolute; left: 50%; top: 50%; width: .7rem; height: .7rem; margin: -.55rem 0 0 -.35rem;
+    border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--mc-accent); border: 2px solid var(--mc-card);
+}
+
+/* The "stays here" drag handle on the selected scene. */
+.mc-studio .mc-scene-stay {
+    position: relative; display: flex; align-items: center; min-height: 2rem; padding: 0 1.6rem 0 .55rem; overflow: hidden;
+    border: 1px dashed var(--mc-line); border-radius: 8px; background: var(--mc-field); cursor: ew-resize; touch-action: none; user-select: none;
+}
+.mc-studio .mc-scene-stay[aria-disabled="true"] { cursor: default; opacity: .6; }
+.mc-studio .mc-scene-stay-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--mc-mint); transition: width .12s ease; }
+.mc-studio .mc-scene-stay-label { position: relative; font-size: .74rem; font-weight: 600; }
+.mc-studio .mc-scene-stay-grip {
+    position: absolute; right: .45rem; top: 50%; width: .35rem; height: 1rem; margin-top: -.5rem;
+    border-inline: 2px solid var(--mc-divider-mark);
+}
+
+.mc-studio .mc-scene-actions { display: grid; gap: .5rem; }
+.mc-studio .mc-use-view {
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.6rem; padding: 0 1rem;
+    border: 0; border-radius: 10px; background: var(--mc-action); color: #fff; font-size: .9rem; font-weight: 700; cursor: pointer;
+}
+.mc-studio .mc-use-view:hover:enabled { background: var(--mc-hover-action); }
+.mc-studio .mc-use-view:disabled { opacity: .5; cursor: default; }
+.mc-studio .mc-use-view[data-attention="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-accent) 35%, transparent); }
+.mc-studio .mc-scene-secondary { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.mc-studio .mc-scene-secondary button, .mc-studio .mc-motion-chip, .mc-studio .mc-style-card {
+    border: 1px solid var(--mc-line); background: var(--mc-field); color: var(--mc-ink); border-radius: 9px; cursor: pointer;
+}
+.mc-studio .mc-scene-secondary button {
+    display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 2.2rem; font-size: .78rem; font-weight: 600;
+}
+.mc-studio :is(.mc-scene-secondary button, .mc-motion-chip, .mc-style-card):hover:enabled { background: var(--mc-mint); border-color: var(--mc-selection); }
+.mc-studio :is(.mc-scene-secondary button, .mc-motion-chip, .mc-style-card):disabled { opacity: .5; cursor: default; }
+.mc-studio .mc-scene-tip { margin: 0; color: var(--mc-muted); font-size: .72rem; line-height: 1.4; }
+
+.mc-studio .mc-stay-motions { margin: 0; padding: 0; border: 0; min-width: 0; }
+.mc-studio .mc-stay-motions legend, .mc-studio .mc-camera-styles h3 { margin: 0 0 .35rem; padding: 0; font-size: .78rem; font-weight: 700; }
+.mc-studio .mc-stay-motions > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; }
+.mc-studio .mc-motion-chip { display: grid; gap: .2rem; justify-items: center; padding: .3rem .2rem .35rem; font-size: .7rem; font-weight: 600; }
+.mc-studio :is(.mc-motion-chip, .mc-style-card)[aria-pressed="true"] { border-color: var(--mc-accent); background: var(--mc-mint); box-shadow: inset 0 0 0 1px var(--mc-accent); }
+
+.mc-studio .mc-camera-styles { display: grid; gap: .35rem; padding-top: .7rem; border-top: 1px solid var(--mc-line); }
+.mc-studio .mc-camera-styles h3 { margin: 0; }
+.mc-studio .mc-camera-styles > p { margin: 0; color: var(--mc-muted); font-size: .72rem; line-height: 1.4; }
+.mc-studio .mc-style-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.mc-studio .mc-style-card { display: grid; gap: .25rem; align-content: start; padding: .35rem; text-align: left; }
+.mc-studio .mc-style-name { display: flex; align-items: center; gap: .25rem; font-size: .76rem; font-weight: 700; }
+.mc-studio .mc-style-name svg { color: var(--mc-accent); }
+.mc-studio .mc-style-hint { color: var(--mc-muted); font-size: .67rem; line-height: 1.3; }
+.mc-studio .mc-style-note { margin: 0; color: var(--mc-warning); font-size: .72rem; }
+.mc-studio .mc-space-start { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.2rem; font-size: .78rem; font-weight: 600; }
+.mc-studio .mc-space-start input { width: 1rem; height: 1rem; accent-color: var(--mc-action); }
+
+/* Animated style previews: a little map that moves like the camera style. */
+.mc-studio .mc-motion-preview-art {
+    position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; perspective: 80px;
+    border-radius: 6px; background: var(--mc-stage);
+}
+.mc-studio .mc-motion-chip .mc-motion-preview-art { aspect-ratio: 4 / 3; }
+.mc-studio .mc-motion-world {
+    position: absolute; inset: -60%; transform-origin: 50% 50%;
+    background:
+        radial-gradient(ellipse at 40% 45%, color-mix(in srgb, var(--mc-accent) 30%, transparent) 0 14%, transparent 15%),
+        radial-gradient(ellipse at 62% 58%, color-mix(in srgb, var(--mc-accent) 18%, transparent) 0 10%, transparent 11%),
+        repeating-linear-gradient(0deg, var(--mc-dot) 0 1px, transparent 1px 9px),
+        repeating-linear-gradient(90deg, var(--mc-dot) 0 1px, transparent 1px 9px);
+}
+.mc-studio .mc-motion-pin {
+    position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%;
+    background: var(--mc-action); box-shadow: 0 0 0 2px var(--mc-card);
+}
+.mc-studio :is(.mc-style-card, .mc-motion-chip):is(:hover, :focus-visible) .mc-motion-world,
+.mc-studio :is(.mc-style-card, .mc-motion-chip)[aria-pressed="true"] .mc-motion-world {
+    animation: 2s ease-in-out infinite both var(--mc-motion-name, none);
+}
+.mc-studio [data-motion="lift"] { --mc-motion-name: mc-motion-lift; }
+.mc-studio [data-motion="glide"] { --mc-motion-name: mc-motion-glide; }
+.mc-studio [data-motion="atlas"] { --mc-motion-name: mc-motion-atlas; }
+.mc-studio [data-motion="globe"] { --mc-motion-name: mc-motion-globe; }
+.mc-studio [data-motion="push"] { --mc-motion-name: mc-motion-push; }
+.mc-studio [data-motion="dive"] { --mc-motion-name: mc-motion-dive; }
+.mc-studio [data-motion="orbit"] { --mc-motion-name: mc-motion-orbit; }
+.mc-studio [data-motion="flyover"] { --mc-motion-name: mc-motion-flyover; }
+.mc-studio [data-motion="pan"] { --mc-motion-name: mc-motion-pan; }
+@keyframes mc-motion-lift { 0%, 100% { transform: scale(1.4) rotateX(20deg); } 50% { transform: scale(.75) rotateX(0deg) translateX(-12%); } }
+@keyframes mc-motion-glide { 0%, 100% { transform: scale(1.3) translate(-4%, 2%); } 50% { transform: scale(1.45) translate(4%, -2%) rotateX(10deg); } }
+@keyframes mc-motion-atlas { 0%, 100% { transform: scale(.7); } 50% { transform: scale(.82) translateX(-10%); } }
+@keyframes mc-motion-globe { 0% { transform: scale(.25); border-radius: 50%; } 70%, 100% { transform: scale(1.8) rotateX(35deg); border-radius: 0; } }
+@keyframes mc-motion-push { 0% { transform: scale(1); } 100% { transform: scale(1.6) rotateX(12deg); } }
+@keyframes mc-motion-dive { 0%, 20% { transform: scale(.8); } 70%, 100% { transform: scale(2) rotateX(40deg); } }
+@keyframes mc-motion-orbit { 0% { transform: scale(1.3) rotateX(30deg) rotateZ(0deg); } 100% { transform: scale(1.3) rotateX(30deg) rotateZ(90deg); } }
+@keyframes mc-motion-flyover { 0% { transform: scale(1.4) rotateX(40deg) translateY(10%); } 100% { transform: scale(1.4) rotateX(40deg) translateY(-12%); } }
+@keyframes mc-motion-pan { 0%, 100% { transform: scale(1.1) translateX(-14%); } 50% { transform: scale(1.1) translateX(14%); } }
+@media (prefers-reduced-motion: reduce) {
+    .mc-studio .mc-motion-world { animation: none !important; }
+}
+
+/* On the map: the Update scene prompt (bottom centre, clear of the map
+   toolbar and the guide strip) and the Angle and Rotate pad (bottom left). */
+.mc-studio .mc-scene-overlay { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
+.mc-studio .mc-update-scene {
+    position: absolute; left: 50%; bottom: 3.6rem; transform: translateX(-50%); width: max-content; max-width: calc(100% - 15rem);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .5rem; padding: .45rem .55rem .45rem .8rem;
+    border: 1px solid var(--mc-accent); border-radius: 12px; background: var(--mc-card); color: var(--mc-ink);
+    box-shadow: 0 10px 30px #0a1f1a33; font-size: .82rem; pointer-events: auto;
+}
+.mc-studio .mc-update-scene button {
+    display: inline-flex; align-items: center; gap: .3rem; min-height: 2rem; padding: 0 .7rem; border-radius: 8px;
+    border: 1px solid var(--mc-line); background: var(--mc-field); color: var(--mc-ink); font-weight: 600; cursor: pointer;
+}
+.mc-studio .mc-update-scene .mc-update-scene-primary { border-color: transparent; background: var(--mc-action); color: #fff; }
+.mc-studio .mc-update-scene .mc-update-scene-primary:hover { background: var(--mc-hover-action); }
+.mc-studio .mc-camera-pad {
+    position: absolute; left: 1rem; bottom: 3.4rem; display: grid; place-items: center; gap: .1rem; width: 5.2rem; height: 5.2rem;
+    border: 1px solid var(--mc-line); border-radius: 50%; background: color-mix(in srgb, var(--mc-card) 92%, transparent);
+    color: var(--mc-accent); box-shadow: 0 6px 20px #0a1f1a2a; cursor: grab; touch-action: none; user-select: none; pointer-events: auto;
+    font-size: .6rem; font-weight: 700; text-align: center; line-height: 1.1;
+}
+.mc-studio .mc-camera-pad span { color: var(--mc-ink); padding: 0 .4rem; }
+.mc-studio .mc-camera-pad:active { cursor: grabbing; }
+.mc-studio .mc-camera-pad[aria-disabled="true"] { opacity: .5; cursor: default; }
+
+/* Advanced drawers: closed for beginners, open when the Advanced switch is on. */
+.mc-studio .mc-advanced { border: 1px solid var(--mc-line); border-radius: 10px; background: var(--mc-surface); }
+.mc-studio .mc-advanced > summary {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; min-height: 2.5rem; padding: .35rem .7rem;
+    color: var(--mc-ink); font-size: .8rem; font-weight: 700; cursor: pointer; list-style: none;
+}
+.mc-studio .mc-advanced > summary::-webkit-details-marker { display: none; }
+.mc-studio .mc-advanced > summary::after { content: "+"; margin-left: auto; color: var(--mc-muted); font-size: 1rem; }
+.mc-studio .mc-advanced[open] > summary::after { content: "−"; }
+.mc-studio .mc-advanced > summary small { flex-basis: 100%; color: var(--mc-muted); font-size: .7rem; font-weight: 500; }
+.mc-studio .mc-advanced > summary svg { color: var(--mc-accent); }
+.mc-studio .mc-advanced-body { padding: 0 .4rem .4rem; }
+
+@media (max-width: 680px) {
+    .mc-studio .mc-camera-pad { width: 4rem; height: 4rem; left: .5rem; bottom: 2.6rem; font-size: .55rem; }
+    .mc-studio .mc-update-scene {
+        left: 5rem; right: .5rem; bottom: 2.6rem; transform: none; width: auto; max-width: none;
+        padding: .35rem .45rem; gap: .3rem; font-size: .74rem;
+    }
+    .mc-studio .mc-update-scene button { min-height: 1.9rem; padding: 0 .5rem; }
+}

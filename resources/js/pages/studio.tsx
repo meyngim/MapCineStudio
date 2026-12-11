@@ -1,7 +1,10 @@
 import { Head } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import CalloutPanel from '@/components/mapcine/studio/CalloutPanel';
+import AdvancedDrawer from '@/components/mapcine/studio/AdvancedDrawer';
 import CameraPanel from '@/components/mapcine/studio/CameraPanel';
+import SceneCameraOverlay from '@/components/mapcine/studio/SceneCameraOverlay';
+import ScenesPanel from '@/components/mapcine/studio/ScenesPanel';
 import DestinationsPanel from '@/components/mapcine/studio/DestinationsPanel';
 import ExportDialog from '@/components/mapcine/studio/ExportDialog';
 import FlowArrowPanel from '@/components/mapcine/studio/FlowArrowPanel';
@@ -30,6 +33,7 @@ import { useEditorAppearance } from '@/hooks/use-editor-appearance';
 import { useNarration } from '@/hooks/use-narration';
 import { usePlayback } from '@/hooks/use-playback';
 import { useProjectLoader, useStudioRoute } from '@/hooks/use-project-loader';
+import { useSceneEditing } from '@/hooks/use-scene-editing';
 import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry';
 import { useStoryTools } from '@/hooks/use-story-tools';
 import { useThemeControls } from '@/hooks/use-theme-controls';
@@ -111,6 +115,11 @@ export default function Studio() {
     } = useCameraEditing({
         timeline, camera, selectedStop, onSelectStop: setSelectedStopId, stopPlayback, playRange, sampleAt, resetToStart, requestFrameRefresh,
     });
+    const scenes = useSceneEditing({
+        timeline, camera, active: activeTool === 'camera', playing, selectedId: selectedStop?.id, onSelectId: setSelectedStopId,
+        updateTime, playRange,
+        onShotStyle: (style) => (style.kind === 'trip' ? selectTripPreset(style.id) : selectPreset(style.id)),
+    });
     const selectedRoute = activeTool === 'route' ? routes.find(({ id }) => id === selectedRouteId) : undefined;
     const routePreview = useMemo(
         () => previewRoutes(destinations, routes.filter(({ kind }) => kind === 'Route'), (route) => getRoutingResult(route, routing)?.geometry),
@@ -175,6 +184,8 @@ export default function Studio() {
             setMode('Pin');
             setSearchRequest((count) => count + 1);
         }
+        // Opening Scenes shows the selected scene on the map, ready to frame.
+        if (tool === 'camera' && tool !== activeTool && selectedStop && !playing) scenes.selectScene(selectedStop.id);
     }
 
     function backToItinerary() {
@@ -196,16 +207,6 @@ export default function Studio() {
         setActiveTool('route');
     }
 
-    function selectStop(id: string) {
-        const stop = timeline.stops.find(({ destination }) => destination.id === id);
-        if (!stop) return;
-
-        camera.current?.stop();
-        setSelectedStopId(id);
-        updateTime(stop.hold.start, false, true);
-        camera.current?.focus(stop.destination, stop.keyframe, true);
-    }
-
     function selectTimelineBlock(lane: TimelineSelection['lane'], id: string) {
         setPanelsCollapsed(false);
         clearThemePreview();
@@ -218,10 +219,9 @@ export default function Studio() {
             story.select(lane, id);
             return;
         }
-        camera.current?.stop();
         story.closeTool();
         setActiveTool('camera');
-        setSelectedStopId(id);
+        scenes.selectScene(id);
     }
 
     function changeAspect(next: typeof aspect) {
@@ -297,13 +297,32 @@ export default function Studio() {
             )}
             {activeTool === 'place' && <DestinationsPanel destinations={destinations} actions={destinationActions} />}
             {activeTool === 'camera' && (
+                <ScenesPanel
+                    scenes={timeline.stops}
+                    selectedId={scenes.scene?.destination.id}
+                    thumbnails={scenes.thumbnails}
+                    playing={playing}
+                    viewChanged={scenes.viewChanged}
+                    tripStyle={tripCameraStyle}
+                    earthZoomOpening={earthZoomOpening}
+                    onSelect={scenes.selectScene}
+                    onUseView={scenes.keepView}
+                    onReset={scenes.reset}
+                    onPreview={scenes.preview}
+                    onStay={scenes.stay}
+                    onStayEnd={scenes.stayEnd}
+                    onStayMotion={scenes.stayMotion}
+                    onStyle={scenes.chooseStyle}
+                    onEarthZoom={setEarthZoomOpening}
+                    advanced={<AdvancedDrawer label="Advanced camera settings" hint="Numbers, speed, motion curves">
                 <CameraPanel
+                    showTripStyles={false}
                     destinations={destinations}
                     selected={selectedKeyframe}
                     earthZoomOpening={earthZoomOpening}
                     playing={playing}
                     playbackError={playbackError}
-                    onSelect={selectStop}
+                    onSelect={scenes.selectScene}
                     onChange={editKeyframe}
                     flightLabel={flightLabel}
                     flightCount={flights.length}
@@ -321,6 +340,7 @@ export default function Studio() {
                     onEarthZoom={setEarthZoomOpening}
                     onPlay={playTrip}
                     onStop={() => camera.current?.stop()}
+                /></AdvancedDrawer>}
                 />
             )}
             {activeTool === 'highlight' && <HighlightPanel {...story.highlightPanel} />}
@@ -367,6 +387,7 @@ export default function Studio() {
             labelLanguage={themeSettings.language}
             onThemeChange={selectMapTheme}
             onTerrainError={failTerrain}
+            onUserCameraMove={scenes.userMovedCamera}
             story={exporting ? { ...story.canvas, previewId: undefined, draft: [], shape: undefined } : story.canvas}
         />
     );
@@ -462,7 +483,11 @@ export default function Studio() {
             />
             <StudioShell tool={activeTool} stopCount={destinations.length} collapsed={panelsCollapsed} tracksExpanded={tracksExpanded}
                 onCollapse={() => setPanelsCollapsed((collapsed) => !collapsed)}
-                onTool={selectTool} onBack={backToItinerary} onSearch={requestSearch} inspector={inspector} canvas={canvas} overlay={<>{startScreen}{guide}</>} timeline={timelineEditor} />
+                onTool={selectTool} onBack={backToItinerary} onSearch={requestSearch} inspector={inspector} canvas={canvas} timeline={timelineEditor}
+                overlay={<>{startScreen}{guide}{activeTool === 'camera' && destinations.length > 0 && !exporting && !panelsCollapsed && (
+                    <SceneCameraOverlay camera={camera} sceneName={scenes.scene?.destination.name} changed={scenes.viewChanged}
+                        disabled={playing} onUpdate={scenes.keepView} onRevert={scenes.revert} />
+                )}</>} />
             {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
             {exportOpen ? (
                 <ExportDialog

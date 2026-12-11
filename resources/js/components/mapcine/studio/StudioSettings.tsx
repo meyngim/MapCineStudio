@@ -1,6 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Check, Languages, Moon, Settings, Sun } from 'lucide-react';
+import { Check, Languages, Moon, Settings, SlidersHorizontal, Sun } from 'lucide-react';
 import type { LabelLanguage } from '@/data/themes';
+import { useEditorPreferences } from '@/stores/editor-preferences';
 import type { EditorAppearance } from './StudioTopBar';
 
 type StudioSettingsProps = {
@@ -23,6 +24,8 @@ function Selected() {
 }
 
 export default function StudioSettings({ appearance, onToggleAppearance, language, onLanguageChange }: StudioSettingsProps) {
+    const advanced = useEditorPreferences((state) => state.advanced);
+    const setAdvanced = useEditorPreferences((state) => state.setAdvanced);
     return (
         <DropdownMenu.Root modal={false}>
             <DropdownMenu.Trigger type="button" className="mc-settings-trigger" aria-label="Settings" title="Settings">
@@ -54,6 +57,13 @@ export default function StudioSettings({ appearance, onToggleAppearance, languag
                     ))}
                 </DropdownMenu.RadioGroup>
                 <p className="mc-settings-note">Changes place names on this map, not the editor language.</p>
+                <DropdownMenu.Separator className="mc-settings-divider" />
+                <DropdownMenu.CheckboxItem className="mc-settings-option" checked={advanced}
+                    onCheckedChange={(checked) => setAdvanced(checked === true)} onSelect={(event) => event.preventDefault()}>
+                    <SlidersHorizontal className="size-4" aria-hidden="true" /> Show advanced settings
+                    <DropdownMenu.ItemIndicator className="mc-settings-check"><Check className="size-4" aria-hidden="true" /></DropdownMenu.ItemIndicator>
+                </DropdownMenu.CheckboxItem>
+                <p className="mc-settings-note">Opens camera numbers, motion curves, and the track timeline everywhere.</p>
             </DropdownMenu.Content>
         </DropdownMenu.Root>
     );

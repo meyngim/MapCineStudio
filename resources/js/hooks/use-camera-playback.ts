@@ -3,6 +3,8 @@ import { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import type { Ref, RefObject } from 'react';
 import { cameraEasings } from '@/data/camera-presets';
 import { angularDelta } from '@/data/flight-math';
+import { sceneView } from '@/data/scene-view';
+import type { CameraView } from '@/data/scene-view';
 import { cameraAtTime } from '@/data/timeline';
 import type { CameraFraming, Timeline } from '@/data/timeline';
 import type { CameraKeyframe, Destination, TripTiming } from '@/types/project';
@@ -26,9 +28,18 @@ export type StudioCameraHandle = {
     getCanvas: () => HTMLCanvasElement | null;
     captureRenders: (pixelRatio: number, onRender: () => void) => () => void;
     project: (lng: number, lat: number) => { x: number; y: number } | null;
+    // Scenes: read the live view, change tilt and rotation as a user move
+    // (so the "Update scene" prompt appears), and take a small picture.
+    getView: () => CameraView | null;
+    nudge: (change: { pitch?: number; bearing?: number }) => void;
+    snapshot: (width: number) => string | null;
+    whenIdle: (timeoutMs?: number) => Promise<void>;
 };
 
 const playbackEvent = { studioCameraPlayback: true };
+// Marks a camera change the user asked for with an on-screen control, as
+// opposed to a move the studio made itself (fly to a scene, playback).
+export const userCameraEvent = { userCamera: true };
 
 export function useCameraPlayback(map: RefObject<MapLibreMap | null>, cameraRef: Ref<StudioCameraHandle>) {
     const finishPlayback = useRef<(() => void) | null>(null);
@@ -68,11 +79,53 @@ export function useCameraPlayback(map: RefObject<MapLibreMap | null>, cameraRef:
                 const { x, y } = instance.project([center + angularDelta(center, lng), lat]);
                 return { x, y };
             },
+            getView() {
+                const instance = map.current;
+                if (!instance) return null;
+                const { lng, lat } = instance.getCenter();
+                return { center: [lng, lat], zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() };
+            },
+            nudge({ pitch, bearing }) {
+                const instance = map.current;
+                if (!instance) return;
+                stop();
+                instance.jumpTo({
+                    ...(pitch === undefined ? {} : { pitch: Math.max(0, Math.min(instance.getMaxPitch(), pitch)) }),
+                    ...(bearing === undefined ? {} : { bearing }),
+                }, userCameraEvent);
+            },
+            snapshot(width) {
+                const source = map.current?.getCanvas();
+                if (!source?.width || !source.height) return null;
+                const picture = document.createElement('canvas');
+                picture.width = width;
+                picture.height = Math.max(1, Math.round(width * source.height / source.width));
+                const context = picture.getContext('2d');
+                if (!context) return null;
+                try {
+                    context.drawImage(source, 0, 0, picture.width, picture.height);
+                    return picture.toDataURL('image/jpeg', 0.72);
+                } catch {
+                    return null;
+                }
+            },
+            whenIdle(timeoutMs = 6000) {
+                const instance = map.current;
+                if (!instance) return Promise.resolve();
+                return new Promise<void>((resolve) => {
+                    const timer = setTimeout(done, timeoutMs);
+                    function done() {
+                        clearTimeout(timer);
+                        instance?.off('idle', done);
+                        resolve();
+                    }
+                    instance.once('idle', done);
+                    instance.triggerRepaint();
+                });
+            },
             seek,
             focus(destination, keyframe, animate) {
-                const frame: CameraFraming = {
-                    center: [destination.lng, destination.lat], zoom: keyframe.zoom, pitch: keyframe.tilt, bearing: keyframe.bearing,
-                };
+                const frame: CameraFraming = sceneView(destination, keyframe);
                 if (animate) {
                     stop();
                     map.current?.flyTo({ ...frame, duration: 850, easing: cameraEasings[keyframe.easing] });

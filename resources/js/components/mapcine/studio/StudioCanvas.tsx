@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, Compass, MapPin, Minus, Plus, RotateCcw, RotateCw } from 'lucide-react';
 import { AttributionControl, LngLatBounds, Map as MapLibreMap, Marker, setWorkerUrl } from 'maplibre-gl';
-import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
+import type { GeoJSONSource, MapLibreEvent, MapMouseEvent } from 'maplibre-gl';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
@@ -16,21 +16,23 @@ import { lineDashes, lineStyles } from '@/data/routes';
 import type { Coordinate, RoutePreview } from '@/data/routes';
 import type { Timeline } from '@/data/timeline';
 import type { BuiltInTheme, LabelLanguage, ThemeLayers } from '@/data/themes';
-import { useCameraPlayback } from '@/hooks/use-camera-playback';
+import { useCameraPlayback, userCameraEvent } from '@/hooks/use-camera-playback';
+import type { CameraView } from '@/data/scene-view';
 import type { StudioCameraHandle } from '@/hooks/use-camera-playback';
 import { useStoryLayers } from '@/hooks/use-story-layers';
 import type { AreaPolygon, CustomPin, Destination, DestinationActions, DestinationDraft, Highlight } from '@/types/project';
 import FloatingCanvasToolbar from './FloatingCanvasToolbar';
 import StoryMarkers from './StoryMarkers';
 
+// The labels say what a beginner sees; the tooltip keeps the camera term.
 const cameraControls = [
-    { label: 'Zoom in', icon: Plus, apply: (map: MapLibreMap) => map.zoomIn() },
-    { label: 'Zoom out', icon: Minus, apply: (map: MapLibreMap) => map.zoomOut() },
-    { label: 'Tilt up', icon: ChevronUp, apply: (map: MapLibreMap) => map.easeTo({ pitch: map.getPitch() + 15 }) },
-    { label: 'Tilt down', icon: ChevronDown, apply: (map: MapLibreMap) => map.easeTo({ pitch: map.getPitch() - 15 }) },
-    { label: 'Rotate left', icon: RotateCcw, apply: (map: MapLibreMap) => map.rotateTo(map.getBearing() - 30) },
-    { label: 'Rotate right', icon: RotateCw, apply: (map: MapLibreMap) => map.rotateTo(map.getBearing() + 30) },
-    { label: 'Reset tilt and bearing', icon: Compass, apply: (map: MapLibreMap) => map.resetNorthPitch() },
+    { label: 'Closer', tip: 'Closer (zoom in)', icon: Plus, apply: (map: MapLibreMap) => map.zoomIn(undefined, userCameraEvent) },
+    { label: 'Farther', tip: 'Farther (zoom out)', icon: Minus, apply: (map: MapLibreMap) => map.zoomOut(undefined, userCameraEvent) },
+    { label: 'More angle', tip: 'More angle (tilt up)', icon: ChevronUp, apply: (map: MapLibreMap) => map.easeTo({ pitch: map.getPitch() + 15 }, userCameraEvent) },
+    { label: 'Less angle', tip: 'Less angle (tilt down)', icon: ChevronDown, apply: (map: MapLibreMap) => map.easeTo({ pitch: map.getPitch() - 15 }, userCameraEvent) },
+    { label: 'Rotate left', tip: 'Rotate left (bearing)', icon: RotateCcw, apply: (map: MapLibreMap) => map.rotateTo(map.getBearing() - 30, undefined, userCameraEvent) },
+    { label: 'Rotate right', tip: 'Rotate right (bearing)', icon: RotateCw, apply: (map: MapLibreMap) => map.rotateTo(map.getBearing() + 30, undefined, userCameraEvent) },
+    { label: 'Flat and north up', tip: 'Flat and north up (reset tilt and bearing)', icon: Compass, apply: (map: MapLibreMap) => map.resetNorthPitch(undefined, userCameraEvent) },
 ];
 
 const routeSource = 'mapcine-routes';
@@ -56,6 +58,9 @@ type StudioCanvasProps = {
     labelLanguage: LabelLanguage;
     onThemeChange: (id: string) => void;
     onTerrainError: () => void;
+    // The user dragged, scrolled, used the keyboard, or pressed a navigator
+    // button. Moves the studio makes itself (playback, fly to a scene) are not reported.
+    onUserCameraMove?: (view: CameraView) => void;
     story: {
         highlights: Timeline['highlights'];
         callouts: Timeline['callouts'];
@@ -75,7 +80,7 @@ type StudioCanvasProps = {
 
 export default function StudioCanvas({
     destinations, destinationActions, routePreview, mode, onModeChange, onRouteSelect, cameraRef, playing, time, story,
-    theme, themeOptions, themeLayers, labelLanguage, onThemeChange, onTerrainError, aspect, onAspectChange, frame,
+    theme, themeOptions, themeLayers, labelLanguage, onThemeChange, onTerrainError, aspect, onAspectChange, frame, onUserCameraMove,
 }: StudioCanvasProps) {
     const [ready, setReady] = useState(false);
     const [pickingStops, setPickingStops] = useState(false);
@@ -204,6 +209,10 @@ export default function StudioCanvas({
     });
 
     const terrainFailed = useEffectEvent(onTerrainError);
+    const cameraMovedByUser = useEffectEvent((instance: MapLibreMap) => {
+        const { lng, lat } = instance.getCenter();
+        onUserCameraMove?.({ center: [lng, lat], zoom: instance.getZoom(), pitch: instance.getPitch(), bearing: instance.getBearing() });
+    });
     useLayoutEffect(() => {
         renderTheme.current?.(theme, themeLayers, labelLanguage);
     }, [theme, themeLayers, labelLanguage]);
@@ -256,6 +265,9 @@ export default function StudioCanvas({
                 } else if (!loadedMap.getStyle()?.layers?.length) {
                     setMapError('The map pictures could not load. Check your internet connection, then reload the page. Your work is saved.');
                 }
+            });
+            loadedMap.on('moveend', (event: MapLibreEvent & { userCamera?: boolean }) => {
+                if (event.originalEvent || event.userCamera) cameraMovedByUser(loadedMap);
             });
             loadedMap.on('click', (event) => { void handleMapClick(event); });
             loadedMap.on('dblclick', () => finishDrawing());
@@ -420,8 +432,8 @@ export default function StudioCanvas({
                     <span>{isPicking ? `Pick place ${destinations.length + 1}` : 'Pick places'}</span>
                 </button>
                 <div className="mc-navigator" role="group" aria-label="Map navigator">
-                        {cameraControls.map(({ label, icon: Icon, apply }) => (
-                            <button key={label} type="button" aria-label={label} data-tooltip={label}
+                        {cameraControls.map(({ label, tip, icon: Icon, apply }) => (
+                            <button key={label} type="button" aria-label={label} data-tooltip={tip}
                                 disabled={!ready} onClick={() => { if (map.current) apply(map.current); }}>
                                 <Icon size={17} aria-hidden="true" />
                             </button>
