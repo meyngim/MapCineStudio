@@ -25,9 +25,24 @@ Status legend: ✅ Done, 🔄 In progress, ⬜ Not started.
 | 8 | Export | ✅ Done | 1080p MP4 export dialog, narration mixed in (F3) |
 | 9 | Modes, admin & polish (deferred) | ⬜ Not started | Only after Phases 1–8 work well |
 
+## V2: Beginner-first overhaul
+
+Plan and acceptance criteria: `docs/STUDIO_V2_PLAN.md`. Phase 9 above (modes, admin, payments) stays deferred and is not part of V2.
+
+| Phase | Name | Status | Notes |
+| --- | --- | --- | --- |
+| V0 | Stabilize and make it testable | 🔄 In progress | Baseline commit done |
+| V1 | First-run experience and plain language | ⬜ Not started | |
+| V2 | Direct-manipulation camera | ⬜ Not started | |
+| V3 | Scenes-first timeline | ⬜ Not started | |
+| V4 | Story elements | ⬜ Not started | |
+| V5 | Templates and guided creation | ⬜ Not started | |
+| V6 | Export that just works | ⬜ Not started | |
+| V7 | Polish, accessibility, performance | ⬜ Not started | |
+
 ## Current focus
 
-Phase 8 — Export is complete. Manual test next; Phase 9 stays deferred.
+V2 Phase V0. Phases 0 to 8 are built; the V2 plan makes them usable by first-time users.
 
 ## Completion log
 
@@ -42,5 +57,6 @@ Phase 8 — Export is complete. Manual test next; Phase 9 stays deferred.
 | 2026-12-08 | Phase 6 — Themes & map styling | Six built-in themes as paint overrides on the live CARTO style (no style reload), custom theme builder saved to localStorage, layer toggles for roads/labels/borders/3D buildings/terrain, EN/KH/Both labels. Khmer labels switch the glyphs URL to MapLibre's demo font server (merged Noto Sans) because CARTO serves no Khmer font; Codex's Kantumruy Pro font 404s there. Reviewed by reading all Phase 6 files; types:check and browser test deferred to Haru's end-to-end manual test. |
 | 2026-12-08 | Phase 7 — Projects, state & templates | Added `zustand` for studio state. One JSON column (`projects.data`) for the whole project; guest autosave to localStorage with a save pill, signed-in cloud save/load via Laravel, 5 editable templates (News locator, Trade flow, War explainer, Travel route, City flyover). Narration metadata in project JSON; audio in IndexedDB for guests, cloud storage for signed-in users. Reviewed by reading all 17 touched files; PM fixed a stale sign-in-state bug and gated the cloud narration fetch to signed-in users. types:check and browser test deferred to Haru's end-to-end manual test. |
 | 2026-12-08 | Phase 8 — Export | No new dependencies. Export dialog (MP4, 720p/1080p, 30/60 fps, Faster export, 4K + Hide watermark shown disabled as Pro) and client-side MediaRecorder export in `lib/export-recorder.ts`: plays the project through the real timing model while recording an offscreen canvas at export resolution, redraws DOM pins/callouts plus the MapCine watermark, mixes narration audio into the same stream. Reviewed by reading all 7 touched files; PM fixed a missing `Callout` import (would have failed types:check), a Cancel bug that would have downloaded a truncated clip as a success, a zero-size canvas guard, and the dialog claiming narration when the audio blob was not loaded. types:check and browser test deferred to Haru's end-to-end manual test. |
+| 2026-12-11 | V0 baseline | Committed the uncommitted V1 work as `a58ff69`. `types:check` passes and 18 JS unit tests pass. Removed stale `phase7-checks.txt`. Fixed the Phase 1 status in `BUILD_PLAN.md`. |
 
-Build order and acceptance criteria: `docs/BUILD_PLAN.md`.
+V1 build order and acceptance criteria: `docs/BUILD_PLAN.md`. V2: `docs/STUDIO_V2_PLAN.md`.

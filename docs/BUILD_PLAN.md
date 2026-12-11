@@ -1,4 +1,6 @@
-# MapCine Studio — Build Order Plan
+# MapCine Studio — Build Order Plan (V1, historical)
+
+> This is the record of the V1 build. Phases 0 to 8 below are done. The active plan is `docs/STUDIO_V2_PLAN.md` (beginner-first overhaul, phases V0 to V7). Phase status lives in `docs/PROGRESS.md`.
 
 MapCine is a public, easy-to-use map animation platform. It takes the hard work
 normally done in Blender, After Effects, or DaVinci Resolve for map and city
@@ -127,7 +129,7 @@ This is the single source of truth for building the MapCine studio.
   `php artisan optimize:clear` after adding routes, and do not run
   `php artisan optimize` / `route:cache` in local dev without clearing first.
 
-### Phase 1 — Real map canvas 🔄 Next
+### Phase 1 — Real map canvas ✅ Done
 
 - **Goal:** the studio canvas becomes a real, interactive map.
 - **Deliverables:**
