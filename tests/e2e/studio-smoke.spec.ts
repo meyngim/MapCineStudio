@@ -85,3 +85,43 @@ test('the getting-started strip tracks progress and can be hidden for good', asy
     await page.reload();
     await expect(page.getByTestId('guide-strip')).toHaveCount(0);
 });
+
+test('keyboard shortcuts play, scrub, and open the cheat sheet, but never while typing', async ({ page }) => {
+    await page.goto('/studio');
+    await addPlaceByCoordinates(page, '11.5564, 104.9282', 'Where to first?');
+    await addPlaceByCoordinates(page, '35.6762, 139.6503', 'Search for a place');
+    await expect(stopsList(page)).toHaveCount(2);
+
+    // Typing a space in the search box must type a space, not start playback.
+    // (If the shortcut swallowed the key, the value would be "ab".)
+    const search = page.getByRole('searchbox', { name: 'Search for a place' });
+    await search.click();
+    await page.keyboard.type('a b');
+    await expect(search).toHaveValue('a b');
+    await expect(page.getByRole('button', { name: 'Play timeline' })).toBeVisible();
+    await search.fill('');
+
+    // With focus on the page body, Space plays and pauses.
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Pause timeline' })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Play timeline' })).toBeVisible();
+
+    // Home and the arrow keys move the playhead.
+    await page.keyboard.press('Home');
+    const clock = page.getByText(/\d+:\d\d \/ \d+:\d\d/);
+    await expect(clock).toContainText('0:00 /');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(clock).not.toContainText('0:00 /');
+
+    // Delete with no explicit selection removes nothing.
+    await page.keyboard.press('Delete');
+    await expect(stopsList(page)).toHaveCount(2);
+
+    // ? opens the cheat sheet and Escape closes it.
+    await page.keyboard.press('Shift+Slash');
+    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+});

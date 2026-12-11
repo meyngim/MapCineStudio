@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, CircleAlert, Download, Eye, LayoutTemplate, LoaderCircle, Pause, Redo2, Undo2 } from 'lucide-react';
+import { ArrowLeft, CircleAlert, Download, Eye, Keyboard, LayoutTemplate, LoaderCircle, Pause, Redo2, Undo2 } from 'lucide-react';
 import type { LabelLanguage } from '@/data/themes';
 import { useStudioStore } from '@/stores/studio-store';
 import StudioSettings from './StudioSettings';
@@ -30,12 +30,13 @@ type StudioTopBarProps = {
     playing: boolean;
     canPreview: boolean;
     onPreview: () => void;
+    onShowShortcuts: () => void;
 };
 
 export default function StudioTopBar({
     alternateDraft, showLocalDraft, showPreviousDraft, templatePreview = false, appearance = 'light',
     onToggleAppearance, language, onLanguageChange, canUndo, canRedo, onUndo, onRedo,
-    onTemplateLoaded, onExport, canExport, playing, canPreview, onPreview,
+    onTemplateLoaded, onExport, canExport, playing, canPreview, onPreview, onShowShortcuts,
 }: StudioTopBarProps) {
     const title = useStudioStore((state) => state.title);
     const setTitle = useStudioStore((state) => state.setTitle);
@@ -144,6 +145,10 @@ export default function StudioTopBar({
                         <Redo2 className="size-4" aria-hidden="true" />
                     </button>
                 </div>
+                <button type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={onShowShortcuts}
+                    aria-keyshortcuts="?" className="mc-settings-trigger">
+                    <Keyboard className="size-4" aria-hidden="true" />
+                </button>
                 <StudioSettings appearance={appearance} onToggleAppearance={onToggleAppearance}
                     language={language} onLanguageChange={onLanguageChange} />
                 <button

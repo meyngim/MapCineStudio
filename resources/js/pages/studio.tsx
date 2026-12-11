@@ -11,6 +11,7 @@ import StudioCanvas from '@/components/mapcine/studio/StudioCanvas';
 import StudioShell from '@/components/mapcine/studio/StudioShell';
 import StartScreen from '@/components/mapcine/studio/StartScreen';
 import GuideStrip from '@/components/mapcine/studio/GuideStrip';
+import ShortcutsDialog from '@/components/mapcine/studio/ShortcutsDialog';
 import PlaceSearch from '@/components/mapcine/studio/PlaceSearch';
 import StudioTimeline from '@/components/mapcine/studio/StudioTimeline';
 import type { TimelineSelection } from '@/components/mapcine/studio/StudioTimeline';
@@ -33,6 +34,7 @@ import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry
 import { useStoryTools } from '@/hooks/use-story-tools';
 import { useThemeControls } from '@/hooks/use-theme-controls';
 import { useStudioHistory } from '@/hooks/use-studio-history';
+import { useStudioShortcuts } from '@/hooks/use-studio-shortcuts';
 import { draftNarrationDatabases } from '@/stores/project-autosave';
 import { useStudioStore } from '@/stores/studio-store';
 
@@ -63,6 +65,7 @@ export default function Studio() {
     const [exporting, setExporting] = useState(false);
     const composition = useMemo(() => compositionSize(aspect), [aspect]);
     const [exportOpen, setExportOpen] = useState(false);
+    const [shortcutsOpen, setShortcutsOpen] = useState(false);
     // Getting-started progress: which later steps the user has tried this session.
     const [lookOpened, setLookOpened] = useState(false);
     const [hasPlayed, setHasPlayed] = useState(false);
@@ -376,6 +379,38 @@ export default function Studio() {
             }}
         />
     ) : undefined;
+    function splitSelected(lane: 'camera' | 'route', id: string) {
+        stopPlayback();
+        const newId = splitBlock(lane, id, currentTime.current);
+        if (!newId) return;
+        if (lane === 'camera') setSelectedStopId(newId);
+        else {
+            const source = routes.find((route) => route.id === id);
+            if (source) setSelectedRouteId(`${source.fromId}:${newId}`);
+        }
+    }
+
+    // Remove the selected stop, as the Delete key does. Undo brings it back.
+    // Only an explicit selection counts: the Camera panel shows the first stop
+    // by default, and Delete must never remove a stop the user did not pick.
+    function deleteSelectedStop() {
+        const chosen = destinations.find(({ id }) => id === selectedStopId);
+        if (!chosen) return;
+        stopPlayback();
+        destinationActions.remove(chosen.id);
+        setSelectedStopId(undefined);
+    }
+
+    useStudioShortcuts({
+        time: () => currentTime.current,
+        total: () => timeline.total,
+        onTogglePlay: togglePreview,
+        onSeek: seekTo,
+        onSplit: () => { if (selection && (selection.lane === 'camera' || selection.lane === 'route')) splitSelected(selection.lane, selection.id); },
+        onDeleteStop: deleteSelectedStop,
+        onShowShortcuts: () => setShortcutsOpen(true),
+    });
+
     const timelineEditor = (
         <StudioTimeline
             timeline={timeline}
@@ -397,16 +432,7 @@ export default function Studio() {
                 if (lane === 'route') changeRoute(id, { duration });
                 else changeKeyframe(id, { holdSeconds: duration });
             }}
-            onSplit={(lane, id) => {
-                camera.current?.stop();
-                const newId = splitBlock(lane, id, currentTime.current);
-                if (!newId) return;
-                if (lane === 'camera') setSelectedStopId(newId);
-                else {
-                    const source = routes.find((route) => route.id === id);
-                    if (source) setSelectedRouteId(`${source.fromId}:${newId}`);
-                }
-            }}
+            onSplit={splitSelected}
         />
     );
 
@@ -432,10 +458,12 @@ export default function Studio() {
                 playing={playing}
                 canPreview={timeline.total > 0}
                 onPreview={togglePreview}
+                onShowShortcuts={() => setShortcutsOpen(true)}
             />
             <StudioShell tool={activeTool} stopCount={destinations.length} collapsed={panelsCollapsed} tracksExpanded={tracksExpanded}
                 onCollapse={() => setPanelsCollapsed((collapsed) => !collapsed)}
                 onTool={selectTool} onBack={backToItinerary} onSearch={requestSearch} inspector={inspector} canvas={canvas} overlay={<>{startScreen}{guide}</>} timeline={timelineEditor} />
+            {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
             {exportOpen ? (
                 <ExportDialog
                     trip={trip}
