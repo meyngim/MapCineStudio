@@ -8,6 +8,8 @@ type PlaceSearchProps = {
     autoFocus?: boolean;
     quickAdd?: boolean;
     placeholder?: string;
+    // Distinguishes this search box when two are on screen at once.
+    label?: string;
     disabled: boolean;
     getCenter: () => { lng: number; lat: number } | undefined;
     onSelect: (place: PlaceResult) => void;
@@ -29,7 +31,7 @@ function labelType(type?: string) {
 }
 
 export default function PlaceSearch({
-    autoFocus, quickAdd = false, placeholder = 'Find a place or enter coordinates', disabled, getCenter, onSelect, onAdd,
+    autoFocus, quickAdd = false, placeholder = 'Find a place or enter coordinates', label = 'Search for a place', disabled, getCenter, onSelect, onAdd,
 }: PlaceSearchProps) {
     const [query, setQuery] = useState('');
     const [state, setState] = useState<SearchState>(idle);
@@ -144,7 +146,7 @@ export default function PlaceSearch({
                 <input
                     ref={input}
                     type="search"
-                    aria-label="Search for a place"
+                    aria-label={label}
                     aria-describedby={hintId}
                     placeholder={placeholder}
                     autoComplete="off"

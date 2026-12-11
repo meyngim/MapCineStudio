@@ -5,6 +5,7 @@ import StudioToolbar from './StudioToolbar';
 import type { StudioToolId } from './StudioToolbar';
 import './studio.css';
 import './studio-sidebar.css';
+import './studio-start.css';
 
 const panelTitles: Record<StudioToolId, string> = {
     place: 'Itinerary', camera: 'Camera setup', route: 'Edit route',
@@ -22,6 +23,8 @@ type Props = {
     onBack: () => void;
     inspector: ReactNode;
     canvas: ReactNode;
+    // Drawn over the map, for example the start screen of an empty project.
+    overlay?: ReactNode;
     timeline: ReactNode;
 };
 
@@ -30,7 +33,7 @@ const maxPreview = 77;
 const balancedPreview = 57;
 const clampSplit = (value: number) => Math.round(Math.max(minPreview, Math.min(maxPreview, value)));
 
-export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded, onCollapse, onTool, onSearch, onBack, inspector, canvas, timeline }: Props) {
+export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded, onCollapse, onTool, onSearch, onBack, inspector, canvas, overlay, timeline }: Props) {
     const [split, setSplit] = useState(balancedPreview);
     const workspace = useRef<HTMLDivElement>(null);
     const drag = useRef<{ id: number; startY: number; split: number; height: number } | null>(null);
@@ -71,6 +74,7 @@ export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded
                         <PanelLeftOpen size={17} aria-hidden="true" />
                     </button>}
                     {canvas}
+                    {overlay}
                 </div>
                 {tracksExpanded && (
                     <div className="mc-stage-splitter" role="separator" tabIndex={0}

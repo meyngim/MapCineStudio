@@ -9,6 +9,7 @@ import HighlightPanel from '@/components/mapcine/studio/HighlightPanel';
 import RoutePanel from '@/components/mapcine/studio/RoutePanel';
 import StudioCanvas from '@/components/mapcine/studio/StudioCanvas';
 import StudioShell from '@/components/mapcine/studio/StudioShell';
+import StartScreen from '@/components/mapcine/studio/StartScreen';
 import PlaceSearch from '@/components/mapcine/studio/PlaceSearch';
 import StudioTimeline from '@/components/mapcine/studio/StudioTimeline';
 import type { TimelineSelection } from '@/components/mapcine/studio/StudioTimeline';
@@ -18,7 +19,7 @@ import ThemePanel from '@/components/mapcine/studio/ThemePanel';
 import { compositionSize } from '@/data/video-frame';
 import { describeTripCameraStyle, durationBounds } from '@/data/trip-pacing';
 import { aspectRatios, placeZoom } from '@/data/map';
-import type { SelectionMode } from '@/data/map';
+import type { PlaceResult, SelectionMode } from '@/data/map';
 import { previewRoutes } from '@/data/routes';
 import { poipetTemplateId } from '@/data/templates';
 import { buildTimeline } from '@/data/timeline';
@@ -51,6 +52,7 @@ export default function Studio() {
     const selectedStopId = useStudioStore((state) => state.selectedStopId);
     const setSelectedStopId = useStudioStore((state) => state.setSelectedStopId);
     const projectKey = useStudioStore((state) => state.projectKey);
+    const hydrated = useStudioStore((state) => state.hydrated);
     const title = useStudioStore((state) => state.title);
     const { user, templatePreview, previousDraft, localOnly, draftSlot } = useStudioRoute();
     const [tracksExpanded, setTracksExpanded] = useState(templatePreview);
@@ -234,9 +236,24 @@ export default function Studio() {
     else if (activeTool === 'highlight' && story.highlight) selection = { lane: 'highlight', id: story.highlight.id };
     else if (activeTool === 'callout' && story.callout) selection = { lane: 'callout', id: story.callout.id };
 
+    // Adds a searched place as the next stop and flies the map to it. Used by
+    // the sidebar search and the start screen.
+    function addPlace(place: PlaceResult, name?: string) {
+        const [lng, lat] = place.geometry.coordinates;
+        stopPlayback();
+        destinationActions.add({ lng, lat, name, zoom: placeZoom[place.properties.type ?? ''] ?? 14 });
+        const next = useStudioStore.getState();
+        const added = next.destinations.length > destinations.length && next.destinations.at(-1);
+        if (added) camera.current?.focus(added, next.keyframes[added.id], true);
+    }
+
+    // The start screen owns the search box while the project is empty, so the
+    // sidebar does not show a second, identical one.
+    const showStartScreen = hydrated && !templatePreview && !exporting && destinations.length === 0;
+
     const inspector = (
         <>
-            {activeTool === 'place' && (
+            {activeTool === 'place' && !showStartScreen && (
                 <PlaceSearch
                     key={searchRequest}
                     autoFocus={searchRequest > 0}
@@ -245,14 +262,7 @@ export default function Studio() {
                     disabled={false}
                     getCenter={() => undefined}
                     onSelect={() => {}}
-                    onAdd={(place, name) => {
-                        const [lng, lat] = place.geometry.coordinates;
-                        camera.current?.stop();
-                        destinationActions.add({ lng, lat, name, zoom: placeZoom[place.properties.type ?? ''] ?? 14 });
-                        const next = useStudioStore.getState();
-                        const added = next.destinations.length > destinations.length && next.destinations.at(-1);
-                        if (added) camera.current?.focus(added, next.keyframes[added.id], true);
-                    }}
+                    onAdd={addPlace}
                 />
             )}
             {activeTool === 'place' && <DestinationsPanel destinations={destinations} actions={destinationActions} />}
@@ -330,6 +340,15 @@ export default function Studio() {
             story={exporting ? { ...story.canvas, previewId: undefined, draft: [], shape: undefined } : story.canvas}
         />
     );
+    const startScreen = showStartScreen ? (
+        <StartScreen
+            onAddPlace={addPlace}
+            onUseTemplate={(id) => {
+                useStudioStore.getState().loadTemplate(id);
+                setTracksExpanded(true);
+            }}
+        />
+    ) : undefined;
     const timelineEditor = (
         <StudioTimeline
             timeline={timeline}
@@ -389,7 +408,7 @@ export default function Studio() {
             />
             <StudioShell tool={activeTool} stopCount={destinations.length} collapsed={panelsCollapsed} tracksExpanded={tracksExpanded}
                 onCollapse={() => setPanelsCollapsed((collapsed) => !collapsed)}
-                onTool={selectTool} onBack={backToItinerary} onSearch={requestSearch} inspector={inspector} canvas={canvas} timeline={timelineEditor} />
+                onTool={selectTool} onBack={backToItinerary} onSearch={requestSearch} inspector={inspector} canvas={canvas} overlay={startScreen} timeline={timelineEditor} />
             {exportOpen ? (
                 <ExportDialog
                     trip={trip}
