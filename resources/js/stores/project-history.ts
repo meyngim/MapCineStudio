@@ -3,11 +3,13 @@ import type { ProjectData } from './project-data';
 // Narration media and its cues live in an independent asset lifecycle (local
 // storage or account upload). Replaying a map edit must not replace that asset.
 export type ProjectSnapshot = Pick<ProjectData, 'title' | 'destinations' | 'routes' | 'keyframes' | 'tripCameraPreset' | 'earthZoomOpening'
-    | 'highlights' | 'callouts' | 'flowArrows' | 'customPins' | 'themeSettings'>;
+    | 'highlights' | 'callouts' | 'flowArrows' | 'customPins' | 'themeSettings' | 'story'>;
 
+// `story` is always present as a key (even when undefined) so undoing back to
+// a project without story elements removes them.
 export function snapshotProject(state: ProjectSnapshot): ProjectSnapshot {
-    const { title, destinations, routes, keyframes, tripCameraPreset, earthZoomOpening, highlights, callouts, flowArrows, customPins, themeSettings } = state;
-    return { title, destinations, routes, keyframes, tripCameraPreset, earthZoomOpening, highlights, callouts, flowArrows, customPins, themeSettings };
+    const { title, destinations, routes, keyframes, tripCameraPreset, earthZoomOpening, highlights, callouts, flowArrows, customPins, themeSettings, story } = state;
+    return { title, destinations, routes, keyframes, tripCameraPreset, earthZoomOpening, highlights, callouts, flowArrows, customPins, themeSettings, story };
 }
 
 function sameSnapshot(first: ProjectSnapshot, second: ProjectSnapshot) {

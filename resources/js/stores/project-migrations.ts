@@ -12,8 +12,13 @@
 //      have absolute times; parseProjectData derives each anchor from those
 //      times after the scenes are parsed (it needs the built timeline), so the
 //      times themselves never change and the video looks the same.
+//   4  V4: story elements in an optional `story` object (title and end cards,
+//      logo, music, transitions, caption font and colour), text items may
+//      carry `preset` and `entrance`, and pins have more types. All new
+//      fields are optional and missing means the version 3 look, so there
+//      is nothing to convert.
 
-export const currentProjectVersion = 3;
+export const currentProjectVersion = 4;
 
 type RawProject = Record<string, unknown>;
 type Step = (project: RawProject) => RawProject;
@@ -21,6 +26,7 @@ type Step = (project: RawProject) => RawProject;
 const steps: Record<number, Step> = {
     1: (project) => ({ ...project, version: 2 }),
     2: (project) => ({ ...project, version: 3 }),
+    3: (project) => ({ ...project, version: 4 }),
 };
 
 // Projects without a number are treated as version 1, the first format.

@@ -96,12 +96,62 @@ export type Highlight = OverlayTiming & {
     center?: [longitude: number, latitude: number];
 };
 
+// How a text item is shown (project version 4). 'tag' is the box pinned
+// above its place on the map, as before; the others sit on the screen.
+export type CaptionPreset = 'tag' | 'lower-third' | 'big-number' | 'quote' | 'headline';
+export type Entrance = 'none' | 'fade' | 'rise' | 'pop';
+
 export type Callout = OverlayTiming & {
     anchor?: OverlayAnchor;
     id: string;
     destinationId: string;
     text: string;
     kind: 'number' | 'date' | 'label';
+    // Missing means 'tag' and 'fade' (how version 3 projects looked).
+    preset?: CaptionPreset;
+    entrance?: Entrance;
+};
+
+// Story elements (project version 4). See data/story-styles.ts.
+export type FontId = 'inter' | 'sora' | 'fraunces' | 'playfair' | 'bebas' | 'montserrat' | 'caveat' | 'kantumruy' | 'battambang' | 'moul';
+export type TextStyleId = 'classic' | 'bold' | 'editorial' | 'headline' | 'handwritten' | 'minimal' | 'boxed' | 'ribbon' | 'news' | 'cinema';
+export type CardBackground = 'dim' | 'solid' | 'clear';
+
+export type StoryCard = {
+    enabled: boolean;
+    title: string;
+    subtitle: string;
+    style: TextStyleId;
+    // Missing means the style's own font.
+    font?: FontId;
+    color: string;
+    background: CardBackground;
+    backgroundColor: string;
+    size: 'small' | 'medium' | 'large';
+    seconds: number;
+};
+
+// A picture shown over the whole video. x and y are the centre as a share of
+// the frame (0 to 1); width is a share of the frame width. src is a small
+// PNG data URL (downscaled on upload) so it saves with the project.
+export type LogoOverlay = { src: string; x: number; y: number; width: number; opacity: number };
+
+export type MusicTrackId = 'calm' | 'journey' | 'upbeat' | 'news' | 'ambient' | 'upload';
+// Uploaded music lives in this browser (IndexedDB), like narration.
+export type MusicSettings = { track: MusicTrackId; filename?: string; volume: number; fadeSeconds: number; duck: boolean };
+
+export type SceneTransition = 'none' | 'fade' | 'wipe';
+
+export type StorySettings = {
+    titleCard?: StoryCard;
+    endCard?: StoryCard;
+    logo?: LogoOverlay;
+    music?: MusicSettings;
+    transition: SceneTransition;
+    transitionColor: string;
+    // Captions on the screen use these.
+    font: FontId;
+    accent: string;
 };
 
 export type FlowArrow = {
@@ -119,7 +169,10 @@ export type CustomPin = {
     id: string;
     lng: number;
     lat: number;
-    type: 'company' | 'project' | 'factory' | 'port' | 'place';
+    // The first five are version 1 to 3; the rest arrived in version 4.
+    type: 'company' | 'project' | 'factory' | 'port' | 'place'
+        | 'airport' | 'hotel' | 'food' | 'coffee' | 'camera' | 'mountain' | 'beach' | 'tree' | 'landmark' | 'museum'
+        | 'school' | 'hospital' | 'shop' | 'home' | 'star' | 'heart' | 'flag' | 'info' | 'warning' | 'people' | 'train' | 'bus';
     label: string;
     color: string;
 };

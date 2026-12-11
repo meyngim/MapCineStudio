@@ -13,7 +13,8 @@ import { syncOverlays } from '@/data/overlay-anchors';
 import type { CameraView } from '@/data/scene-view';
 import type { TripCameraPresetId } from '@/data/trip-pacing';
 import type { StudioToolId } from '@/components/mapcine/studio/StudioToolbar';
-import type { Callout, CameraKeyframe, CustomPin, Destination, DestinationActions, DestinationDraft, FlowArrow, Highlight, KeyframeChanges, NarrationMetadata, RouteChanges, RouteSegment } from '@/types/project';
+import { defaultStory } from '@/data/story-styles';
+import type { Callout, CameraKeyframe, CustomPin, Destination, DestinationActions, DestinationDraft, FlowArrow, Highlight, KeyframeChanges, NarrationMetadata, RouteChanges, RouteSegment, StorySettings } from '@/types/project';
 import { collectProjectData, emptyProjectData, parseProjectData } from './project-data';
 import { createProjectHistory, snapshotProject } from './project-history';
 import type { ProjectData } from './project-data';
@@ -47,6 +48,9 @@ export interface StudioStore {
     flowArrows: FlowArrow[];
     customPins: CustomPin[];
     narration?: NarrationMetadata;
+    // Title and end cards, logo, music, transitions (V4).
+    story?: StorySettings;
+    changeStory: (update: (story: StorySettings) => StorySettings, group?: string) => void;
     destinationActions: DestinationActions;
     addDestination: (draft: DestinationDraft) => string;
     reorderStop: (id: string, toIndex: number, markerTime?: number) => void;
@@ -378,6 +382,7 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
             narration: data.narration,
             narrationAudioUrl: data.narrationAudioUrl,
             themeSettings: data.themeSettings,
+            story: data.story,
             projectId,
             projectKey: state.projectKey + 1,
             ...history.status(),
@@ -591,6 +596,9 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
         endHistoryGroup: history.endGroup,
         setTitle(title) {
             editProject({ title }, 'title');
+        },
+        changeStory(update, group) {
+            editProject((state) => ({ story: update(state.story ?? defaultStory()) }), group);
         },
         hydrate(signedIn, slot) {
             if (hydratePromise && hydratedSignedIn === signedIn) return hydratePromise;

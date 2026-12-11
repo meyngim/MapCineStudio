@@ -4,7 +4,11 @@ import { getTripCameraPreset, inferTripCameraPreset } from '@/data/trip-pacing';
 import type { TripCameraPresetId } from '@/data/trip-pacing';
 import { anchorItems } from '@/data/overlay-anchors';
 import { buildTimeline } from '@/data/timeline';
-import type { Callout, CameraEasing, CameraKeyframe, CustomPin, Destination, FlowArrow, Highlight, NarrationMarker, NarrationMetadata, OverlayAnchor, RouteSegment } from '@/types/project';
+import { captionPresets, defaultCard, defaultStory, entrances, pinTypes, storyFonts, textStyles } from '@/data/story-styles';
+import type {
+    Callout, CameraEasing, CameraKeyframe, CaptionPreset, CustomPin, Destination, Entrance, FlowArrow, FontId, Highlight, MusicTrackId,
+    NarrationMarker, NarrationMetadata, OverlayAnchor, RouteSegment, StoryCard, StorySettings, TextStyleId,
+} from '@/types/project';
 import { currentProjectVersion, migrateProject } from '@/stores/project-migrations';
 
 // The project format: one JSON object, stored as ONE JSON column in MySQL
@@ -27,6 +31,8 @@ export type ProjectData = {
     themeSettings: ThemeSettings;
     narration?: NarrationMetadata;
     narrationAudioUrl?: string;
+    // Version 4. Missing means no cards, logo, music, or transitions.
+    story?: StorySettings;
 };
 
 export function emptyProjectData(): ProjectData {
@@ -48,7 +54,7 @@ export function emptyProjectData(): ProjectData {
 // The store fields that make up a saved project. Everything else in the
 // store (active tool, selection, save status) is editor state, not project data.
 type ProjectFields = Pick<ProjectData, 'title' | 'destinations' | 'routes' | 'keyframes' | 'tripCameraPreset' | 'earthZoomOpening'
-    | 'highlights' | 'callouts' | 'flowArrows' | 'customPins' | 'themeSettings' | 'narration' | 'narrationAudioUrl'>;
+    | 'highlights' | 'callouts' | 'flowArrows' | 'customPins' | 'themeSettings' | 'narration' | 'narrationAudioUrl' | 'story'>;
 
 export function collectProjectData(state: ProjectFields): ProjectData {
     return {
@@ -66,6 +72,7 @@ export function collectProjectData(state: ProjectFields): ProjectData {
         themeSettings: state.themeSettings,
         ...(state.narration ? { narration: state.narration } : {}),
         ...(state.narrationAudioUrl ? { narrationAudioUrl: state.narrationAudioUrl } : {}),
+        ...(state.story ? { story: state.story } : {}),
     };
 }
 
@@ -185,6 +192,8 @@ function parseCallouts(value: unknown): Callout[] {
             startSeconds: asNumber(item.startSeconds, 0),
             endSeconds: asNumber(item.endSeconds, 3),
             ...parseAnchor(item.anchor),
+            ...(captionPresets.some(({ id }) => id === item.preset) && item.preset !== 'tag' ? { preset: item.preset as CaptionPreset } : {}),
+            ...(entrances.some(({ id }) => id === item.entrance) && item.entrance !== 'fade' ? { entrance: item.entrance as Entrance } : {}),
         }];
     });
 }
@@ -222,7 +231,7 @@ function parseCustomPins(value: unknown): CustomPin[] {
             id: item.id,
             lng: item.lng as number,
             lat: item.lat as number,
-            type: ['company', 'project', 'factory', 'port', 'place'].includes(asString(item.type)) ? item.type as CustomPin['type'] : 'place',
+            type: pinTypes.includes(item.type as CustomPin['type']) ? item.type as CustomPin['type'] : 'place',
             label: asString(item.label),
             color: asString(item.color, '#14b8a6'),
         }];
@@ -246,6 +255,60 @@ function parseThemeSettings(value: unknown): ThemeSettings {
     return { selectedId, customThemes, layers, language };
 }
 
+const hexColor = (value: unknown, fallback: string) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+const fontIds = storyFonts.map(({ id }) => id);
+const clampNumber = (value: unknown, min: number, max: number, fallback: number) => Math.max(min, Math.min(max, asNumber(value, fallback)));
+
+function parseCard(value: unknown): StoryCard | undefined {
+    if (!isRecord(value)) return;
+    const fallback = defaultCard('title', '');
+    return {
+        enabled: asBoolean(value.enabled, true),
+        title: asString(value.title).slice(0, 120),
+        subtitle: asString(value.subtitle).slice(0, 160),
+        style: textStyles.some(({ id }) => id === value.style) ? value.style as TextStyleId : fallback.style,
+        ...(fontIds.includes(value.font as FontId) ? { font: value.font as FontId } : {}),
+        color: hexColor(value.color, fallback.color),
+        background: value.background === 'solid' || value.background === 'clear' ? value.background : 'dim',
+        backgroundColor: hexColor(value.backgroundColor, fallback.backgroundColor),
+        size: value.size === 'small' || value.size === 'large' ? value.size : 'medium',
+        seconds: clampNumber(value.seconds, 1, 10, fallback.seconds),
+    };
+}
+
+function parseStory(value: unknown): StorySettings | undefined {
+    if (!isRecord(value)) return;
+    const fallback = defaultStory();
+    const titleCard = parseCard(value.titleCard);
+    const endCard = parseCard(value.endCard);
+    const logo = isRecord(value.logo) && typeof value.logo.src === 'string' && value.logo.src.startsWith('data:image/') ? {
+        src: value.logo.src,
+        x: clampNumber(value.logo.x, 0, 1, 0.9),
+        y: clampNumber(value.logo.y, 0, 1, 0.1),
+        width: clampNumber(value.logo.width, 0.03, 0.6, 0.14),
+        opacity: clampNumber(value.logo.opacity, 0.1, 1, 1),
+    } : undefined;
+    const music = isRecord(value.music) && musicTrackIds.includes(value.music.track as MusicTrackId) ? {
+        track: value.music.track as MusicTrackId,
+        ...(typeof value.music.filename === 'string' ? { filename: value.music.filename } : {}),
+        volume: clampNumber(value.music.volume, 0, 1, 0.6),
+        fadeSeconds: clampNumber(value.music.fadeSeconds, 0, 10, 2),
+        duck: asBoolean(value.music.duck, true),
+    } : undefined;
+    return {
+        ...(titleCard ? { titleCard } : {}),
+        ...(endCard ? { endCard } : {}),
+        ...(logo ? { logo } : {}),
+        ...(music ? { music } : {}),
+        transition: value.transition === 'fade' || value.transition === 'wipe' ? value.transition : 'none',
+        transitionColor: hexColor(value.transitionColor, fallback.transitionColor),
+        font: fontIds.includes(value.font as FontId) ? value.font as FontId : fallback.font,
+        accent: hexColor(value.accent, fallback.accent),
+    };
+}
+
+const musicTrackIds: MusicTrackId[] = ['calm', 'journey', 'upbeat', 'news', 'ambient', 'upload'];
+
 function parseNarration(value: unknown): NarrationMetadata | undefined {
     if (!isRecord(value) || typeof value.filename !== 'string' || !Number.isFinite(value.duration)) return;
     const markers: NarrationMarker[] = Array.isArray(value.markers) ? value.markers.flatMap((item): NarrationMarker[] =>
@@ -267,6 +330,7 @@ export function parseProjectData(input: unknown): ProjectData {
     // Every overlay gets an anchor that matches its saved times (version 3).
     // The times are kept exactly, so an older project plays the same.
     const scenes = buildTimeline({ destinations, routes, keyframes, earthZoomOpening });
+    const story = parseStory(value.story);
     return {
         version: currentProjectVersion,
         title: asString(value.title, fallback.title) || fallback.title,
@@ -282,5 +346,6 @@ export function parseProjectData(input: unknown): ProjectData {
         themeSettings: parseThemeSettings(value.themeSettings),
         ...(narration ? { narration } : {}),
         ...(audioUrl ? { narrationAudioUrl: audioUrl } : {}),
+        ...(story ? { story } : {}),
     };
 }
