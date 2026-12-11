@@ -98,3 +98,16 @@
 @media (max-width: 370px) {
     .mc-studio .mc-inspector-heading .mc-inspector-search { display: none; }
 }
+
+/* Place search box: theme tokens, so the field, text and border read in both Light and Dark. */
+.mc-studio .mc-place-search-form {
+    background: var(--mc-field); border: 1px solid var(--mc-line); border-radius: 10px;
+    transition: border-color .15s, box-shadow .15s;
+}
+.mc-studio .mc-place-search-form:focus-within { border-color: var(--mc-focus); box-shadow: 0 0 0 2px var(--mc-focus); }
+.mc-studio .mc-place-search-input { background: transparent; color: var(--mc-ink); }
+.mc-studio .mc-place-search-input::placeholder { color: var(--mc-muted); opacity: 1; }
+.mc-studio .mc-place-search-clear { color: var(--mc-muted); }
+.mc-studio .mc-place-search-clear:hover { background: var(--mc-card); color: var(--mc-ink); }
+.mc-studio .mc-place-search-submit { color: var(--mc-accent); }
+.mc-studio .mc-place-search-submit:hover { background: var(--mc-card); }

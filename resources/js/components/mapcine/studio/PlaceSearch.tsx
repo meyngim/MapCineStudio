@@ -142,7 +142,7 @@ export default function PlaceSearch({
 
     return (
         <div className="relative w-full min-w-0 mc-place-search">
-            <form className="flex rounded-lg border border-white/15 bg-[#0D1512] focus-within:border-teal-400" role="search" onSubmit={submit}>
+            <form className="mc-place-search-form flex rounded-lg" role="search" onSubmit={submit}>
                 <input
                     ref={input}
                     type="search"
@@ -164,14 +164,14 @@ export default function PlaceSearch({
                             list.current?.querySelector<HTMLButtonElement>('button')?.focus();
                         }
                     }}
-                    className="min-w-0 flex-1 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-400"
+                    className="mc-place-search-input min-w-0 flex-1 px-3 py-2 text-sm outline-none"
                 />
                 {term && <button type="button" aria-label="Clear place search" onClick={() => { clear(); input.current?.focus(); }}
-                    className="grid w-8 shrink-0 place-items-center text-slate-300 hover:bg-white/10">
+                    className="mc-place-search-clear grid w-8 shrink-0 place-items-center">
                     <X size={16} aria-hidden="true" />
                 </button>}
                 <button type="submit" aria-label="Search places" disabled={disabled || !term}
-                    className="grid min-h-10 w-10 shrink-0 place-items-center rounded-r-lg text-teal-300 hover:bg-white/10 disabled:opacity-40">
+                    className="mc-place-search-submit grid min-h-10 w-10 shrink-0 place-items-center rounded-r-lg disabled:opacity-40">
                     <Search size={18} aria-hidden="true" />
                 </button>
             </form>
