@@ -155,7 +155,8 @@
 .mc-studio .mc-update-scene .mc-update-scene-primary { border-color: transparent; background: var(--mc-action); color: #fff; }
 .mc-studio .mc-update-scene .mc-update-scene-primary:hover { background: var(--mc-hover-action); }
 .mc-studio .mc-camera-pad {
-    position: absolute; left: 1rem; bottom: 3.4rem; display: grid; place-items: center; gap: .1rem; width: 5.2rem; height: 5.2rem;
+    /* Middle of the right edge: clear of lower thirds, titles and the logo corners (V7). */
+    position: absolute; right: calc(clamp(1rem, 2.25vw, 2.25rem) + .9rem); top: 50%; transform: translateY(-50%); display: grid; place-items: center; gap: .1rem; width: 5.2rem; height: 5.2rem;
     border: 1px solid var(--mc-line); border-radius: 50%; background: color-mix(in srgb, var(--mc-card) 92%, transparent);
     color: var(--mc-accent); box-shadow: 0 6px 20px #0a1f1a2a; cursor: grab; touch-action: none; user-select: none; pointer-events: auto;
     font-size: .6rem; font-weight: 700; text-align: center; line-height: 1.1;
@@ -178,9 +179,9 @@
 .mc-studio .mc-advanced-body { padding: 0 .4rem .4rem; }
 
 @media (max-width: 680px) {
-    .mc-studio .mc-camera-pad { width: 4rem; height: 4rem; left: .5rem; bottom: 2.6rem; font-size: .55rem; }
+    .mc-studio .mc-camera-pad { width: 4rem; height: 4rem; right: .5rem; font-size: .55rem; }
     .mc-studio .mc-update-scene {
-        left: 5rem; right: .5rem; bottom: 2.6rem; transform: none; width: auto; max-width: none;
+        left: .5rem; right: .5rem; bottom: 2.6rem; transform: none; width: auto; max-width: none;
         padding: .35rem .45rem; gap: .3rem; font-size: .74rem;
     }
     .mc-studio .mc-update-scene button { min-height: 1.9rem; padding: 0 .5rem; }

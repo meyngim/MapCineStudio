@@ -34,9 +34,9 @@
     .mc-studio .mc-start-title { font-size: 1.4rem; }
 }
 
-/* The getting-started strip: a small pill on the map, below the stage controls. */
+/* The getting-started strip: a small pill on the map, below the floating map toolbar (never on top of it). */
 .mc-studio .mc-guide {
-    position: absolute; z-index: 24; top: .8rem; left: 50%; transform: translateX(-50%); max-width: calc(100% - 6rem);
+    position: absolute; z-index: 24; top: 3.9rem; left: 50%; transform: translateX(-50%); max-width: calc(100% - 6rem);
     display: flex; align-items: center; gap: .3rem; padding: .25rem .3rem .25rem .4rem;
     border: 1px solid var(--mc-line); border-radius: 999px; box-shadow: 0 6px 20px #0a1f1a24;
 }
@@ -61,6 +61,10 @@
 }
 .mc-studio .mc-guide-close:hover { background: var(--mc-mint); color: var(--mc-ink); }
 @media (max-width: 680px) {
-    .mc-studio .mc-guide { top: 3.4rem; max-width: calc(100% - 1rem); border-radius: 16px; }
+    /* Phones: one short row under both rows of map tools; only the next
+       step keeps its words, the others show their number or tick. */
+    .mc-studio .mc-guide { top: 6.6rem; max-width: calc(100% - 1rem); }
+    .mc-studio .mc-guide ol { flex-wrap: nowrap; }
     .mc-studio .mc-guide ol button { padding-right: .5rem; font-size: .72rem; }
+    .mc-studio .mc-guide ol button:not([data-next="true"]) { padding-right: .3rem; font-size: 0; gap: 0; }
 }
