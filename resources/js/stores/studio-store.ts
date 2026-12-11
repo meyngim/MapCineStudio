@@ -14,6 +14,8 @@ import type { CameraView } from '@/data/scene-view';
 import type { TripCameraPresetId } from '@/data/trip-pacing';
 import type { StudioToolId } from '@/components/mapcine/studio/StudioToolbar';
 import { defaultStory } from '@/data/story-styles';
+import { swapStop } from '@/data/template-swap';
+import type { SwapPlace } from '@/data/template-swap';
 import type { Callout, CameraKeyframe, CustomPin, Destination, DestinationActions, DestinationDraft, FlowArrow, Highlight, KeyframeChanges, NarrationMetadata, RouteChanges, RouteSegment, StorySettings } from '@/types/project';
 import { collectProjectData, emptyProjectData, parseProjectData } from './project-data';
 import { createProjectHistory, snapshotProject } from './project-history';
@@ -98,6 +100,11 @@ export interface StudioStore {
     hydrate: (signedIn: boolean, slot: BrowserDraftSlot) => Promise<void>;
     loadProject: (data: ProjectData, projectId?: number, markSaved?: boolean) => void;
     loadTemplate: (templateId: string) => void;
+    // After a template loads, the "Make it yours" list of places to replace
+    // (editor state, not saved). swapped lists the scenes already replaced.
+    makeItYours?: { templateId: string; swapped: string[] };
+    swapStop: (id: string, place: SwapPlace) => void;
+    finishMakeItYours: () => void;
     saveProject: () => Promise<boolean>;
     canUndo: boolean;
     canRedo: boolean;
@@ -383,6 +390,7 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
             narrationAudioUrl: data.narrationAudioUrl,
             themeSettings: data.themeSettings,
             story: data.story,
+            makeItYours: undefined,
             projectId,
             projectKey: state.projectKey + 1,
             ...history.status(),
@@ -642,6 +650,16 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
             // parseProjectData clones, so editing the loaded project never
             // mutates the shared template definition.
             loadProject(parseProjectData(template.project), undefined, false);
+            set({ makeItYours: { templateId, swapped: [] } });
+        },
+        makeItYours: undefined,
+        swapStop(id, place) {
+            editProject((state) => swapStop(state, id, place));
+            set((state) => state.makeItYours && !state.makeItYours.swapped.includes(id)
+                ? { makeItYours: { ...state.makeItYours, swapped: [...state.makeItYours.swapped, id] } } : {});
+        },
+        finishMakeItYours() {
+            set({ makeItYours: undefined });
         },
         saveProject,
         async uploadNarrationAudio(file) {

@@ -9,6 +9,8 @@ import { defaultThemeSettings } from '@/data/themes';
 import type { Callout, Destination, FlowArrow, Highlight, RouteSegment } from '@/types/project';
 import { emptyProjectData, parseProjectData } from '@/stores/project-data';
 import type { ProjectData } from '@/stores/project-data';
+import { buildTemplate, templateSpecs } from '@/data/template-library';
+import type { TemplateCategory } from '@/data/template-library';
 
 // Our templates — complete, editable projects, not videos. Pick one and the
 // studio loads it as a new project: swap the stops, restyle the routes, and
@@ -17,6 +19,7 @@ import type { ProjectData } from '@/stores/project-data';
 export type MapTemplate = {
     id: string;
     name: string;
+    category: TemplateCategory;
     description: string;
     meta: string;
     project: ProjectData;
@@ -219,38 +222,48 @@ export const templates: MapTemplate[] = [
     {
         id: poipetTemplateId,
         name: 'Poipet Insider',
+        category: 'Travel',
         description: 'Travel from Cambodia to Singapore via the Poipet crossing, with camera shots, route clips, a border highlight, titles, and timed narration.',
         meta: '7 stops · 35 sec · All 5 tracks',
         project: parseProjectData(poipetInsider()),
     },
     {
-        id: 'news-locator', name: 'News locator',
+        id: 'news-locator', name: 'News locator', category: 'News',
         description: 'A breaking-news locator that moves between two cities. Swap in your own places and the story follows.',
         meta: '2 stops · Slow Push In',
         project: parseProjectData(newsLocator()),
     },
     {
-        id: 'trade-flow', name: 'Trade flow Phnom Penh → Beijing',
+        id: 'trade-flow', name: 'Trade flow Phnom Penh → Beijing', category: 'Trade',
         description: 'A trade arc with a flow arrow, a callout, and a highlighted hub. Built for business and economics stories.',
         meta: '2 stops · Globe to Street · Flow arrow',
         project: parseProjectData(tradeFlow()),
     },
     {
-        id: 'war-explainer', name: 'War & conflict explainer',
+        id: 'war-explainer', name: 'War & conflict explainer', category: 'Explainer',
         description: 'Camera-only moves between two places, no route line. Add highlights and callouts as the frontline moves.',
         meta: '2 stops · Pan Across · Camera-only moves',
         project: parseProjectData(warExplainer()),
     },
     {
-        id: 'travel-route', name: 'Travel route',
+        id: 'travel-route', name: 'Travel route', category: 'Travel',
         description: 'A four-stop trip down through Southeast Asia. Replace the stops with your own journey.',
         meta: '4 stops · Flyover',
         project: parseProjectData(travelRoute()),
     },
     {
-        id: 'city-flyover', name: 'City flyover',
+        id: 'city-flyover', name: 'City flyover', category: 'Real estate',
         description: 'A close flyover of Paris landmarks on the satellite theme. A preview of the v2 3D city feel — swap in your city.',
         meta: '4 stops · Flyover · Satellite',
         project: parseProjectData(cityFlyover()),
     },
+    ...templateSpecs.map((spec): MapTemplate => {
+        const project = parseProjectData(buildTemplate(spec));
+        const seconds = Math.round(buildTimeline(project).total);
+        return {
+            id: spec.id, name: spec.name, category: spec.category, description: spec.description,
+            meta: `${spec.stops.length} ${spec.stops.length === 1 ? 'place' : 'places'} · ${seconds} sec${spec.music ? ' · Music' : ''}`,
+            project,
+        };
+    }),
 ];
