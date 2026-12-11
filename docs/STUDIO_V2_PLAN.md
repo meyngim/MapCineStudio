@@ -178,3 +178,10 @@ V6:
 - **Preview before download** means the video is made first, shown in the dialog with a player, then downloaded with one click, instead of downloading automatically.
 - **No GIF or short loop yet.** The poster ("cover picture") is built. GIF needs an encoder dependency or a slow hand-written one, and is not needed for the core flow; WebM with transparency stays "later".
 - **Speed target missed.** A 30 s 1080p export takes a little longer than 30 s on an M1 Pro (35 s video in 41 s), not "well under". It no longer drops frames and does not need the tab to stay visible. Further speed would come from not re-rendering the whole studio on every frame.
+
+V7:
+- **Help has text, not videos.** Each tool has a short how-to and a Show me button that opens it. Short videos need recording and hosting; they can be added to the same entries later.
+- **No separate bottom sheet on phones.** The phone layout already stacks the map (sticky) above the tools; V7 made the tools one row, kept touch targets at least 52 × 48 px and fixed the overlaps instead of adding a draggable sheet. Pinch zoom on the map is MapLibre's own and was not changed.
+- **Khmer covers the chrome only.** Panel contents stay English for now; the Settings menu says so. The translator falls back to English, so nothing breaks when a string is missing, and a unit test lists any chrome text without a translation.
+- **Accessibility is checked with axe-core, not Lighthouse.** It is the same rule engine, run in the e2e suite on every main state; the Lighthouse score itself still needs a run in a normal browser.
+- **The long-task budget runs on its own.** The performance tests run after the rest of the suite so other workers' video exports do not distort the measurement (`npx playwright test performance --no-deps` runs them alone).

@@ -38,5 +38,8 @@ Music that users upload stays in their browser (IndexedDB) and is their responsi
 | Library | Version | Used for | Licence | Source |
 |---|---|---|---|---|
 | mp4-muxer | 5.2.2 (exact) | Writes the MP4 file from WebCodecs output in the frame-by-frame export (V6) | MIT | github.com/Vanilagy/mp4-muxer |
+| @axe-core/playwright (dev only, with axe-core 4.10) | 4.10.2 (exact) | Accessibility checks in the e2e tests (V7); not shipped to users | MPL-2.0 | github.com/dequelabs/axe-core-npm |
+
+The Khmer studio chrome (V7) uses Kantumruy Pro, already listed above.
 
 V4 uses only browser APIs (Canvas 2D, Web Audio, IndexedDB). V6 encodes with the browser's own WebCodecs H.264 and AAC encoders; no codec is shipped.
