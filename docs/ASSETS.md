@@ -35,4 +35,8 @@ Music that users upload stays in their browser (IndexedDB) and is their responsi
 
 ## Libraries added during the V2 to V7 overhaul
 
-None so far. V4 uses only browser APIs (Canvas 2D, Web Audio, IndexedDB).
+| Library | Version | Used for | Licence | Source |
+|---|---|---|---|---|
+| mp4-muxer | 5.2.2 (exact) | Writes the MP4 file from WebCodecs output in the frame-by-frame export (V6) | MIT | github.com/Vanilagy/mp4-muxer |
+
+V4 uses only browser APIs (Canvas 2D, Web Audio, IndexedDB). V6 encodes with the browser's own WebCodecs H.264 and AAC encoders; no codec is shipped.

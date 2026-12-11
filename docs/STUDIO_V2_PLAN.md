@@ -172,3 +172,9 @@ V5:
 - **Previews are drawn, not recorded.** Each card shows a small animated route map made from the template's own places and theme colours, instead of a video clip. It costs nothing to load and is always in step with the template.
 - **"Restyles automatically" means the template's look stays and follows the new places.** Replacing a place keeps the scene, so the camera style, timing, captions, title card, music and transitions stay; names in text are swapped, and rings and pins move with their place. Camera zoom is kept from the template rather than recomputed for the new place's size.
 - **Templates are not versioned project files.** They are built in code at load time, so they always use the current project version.
+
+V6:
+- **Safe zones are shown in the export dialog, not on the canvas.** Picking a destination shows a small drawing of the frame with the edges that app covers. Guides on the editing canvas are left for V7 if users ask for them.
+- **Preview before download** means the video is made first, shown in the dialog with a player, then downloaded with one click, instead of downloading automatically.
+- **No GIF or short loop yet.** The poster ("cover picture") is built. GIF needs an encoder dependency or a slow hand-written one, and is not needed for the core flow; WebM with transparency stays "later".
+- **Speed target missed.** A 30 s 1080p export takes a little longer than 30 s on an M1 Pro (35 s video in 41 s), not "well under". It no longer drops frames and does not need the tab to stay visible. Further speed would come from not re-rendering the whole studio on every frame.
