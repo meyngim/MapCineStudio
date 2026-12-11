@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import CalloutPanel from '@/components/mapcine/studio/CalloutPanel';
 import CameraPanel from '@/components/mapcine/studio/CameraPanel';
 import DestinationsPanel from '@/components/mapcine/studio/DestinationsPanel';
@@ -15,16 +15,14 @@ import type { TimelineSelection } from '@/components/mapcine/studio/StudioTimeli
 import type { StudioToolId } from '@/components/mapcine/studio/StudioToolbar';
 import StudioTopBar from '@/components/mapcine/studio/StudioTopBar';
 import ThemePanel from '@/components/mapcine/studio/ThemePanel';
-import type { CameraPresetId } from '@/data/camera-presets';
 import { compositionSize } from '@/data/video-frame';
 import { describeTripCameraStyle, durationBounds } from '@/data/trip-pacing';
-import type { TripCameraPresetId } from '@/data/trip-pacing';
 import { aspectRatios, placeZoom } from '@/data/map';
 import type { SelectionMode } from '@/data/map';
 import { previewRoutes } from '@/data/routes';
 import { poipetTemplateId } from '@/data/templates';
-import type { CustomThemeDraft } from '@/data/themes';
 import { buildTimeline } from '@/data/timeline';
+import { useCameraEditing } from '@/hooks/use-camera-editing';
 import { useEditorAppearance } from '@/hooks/use-editor-appearance';
 import { useNarration } from '@/hooks/use-narration';
 import { usePlayback } from '@/hooks/use-playback';
@@ -35,7 +33,6 @@ import { useThemeControls } from '@/hooks/use-theme-controls';
 import { useStudioHistory } from '@/hooks/use-studio-history';
 import { draftNarrationDatabases } from '@/stores/project-autosave';
 import { useStudioStore } from '@/stores/studio-store';
-import type { CameraEasing, HoldMotion, KeyframeChanges } from '@/types/project';
 
 export default function Studio() {
     // The trip, theme, and project state live in the Zustand store. Playback
@@ -43,7 +40,7 @@ export default function Studio() {
     // (tool previews, errors) as local React state.
     const {
         destinations, routes, destinationActions, changeRoute,
-        keyframes, tripCameraPreset, changeKeyframe, setFlightEasing, applyPreset, applyTripCameraPreset, changeTripDuration, earthZoomOpening, setEarthZoomOpening,
+        keyframes, tripCameraPreset, changeKeyframe, earthZoomOpening, setEarthZoomOpening,
         narration, setNarration, reorderStop, splitBlock, highlights, callouts, flowArrows, customPins,
         themeSettings, setLanguage, uploadNarrationAudio,
     } = useStudioStore();
@@ -65,7 +62,6 @@ export default function Studio() {
     const [exportOpen, setExportOpen] = useState(false);
     const [panelsCollapsed, setPanelsCollapsed] = useState(false);
     const [searchRequest, setSearchRequest] = useState(0);
-    const [presetPreview, setPresetPreview] = useState(0);
     const {
         themeOptions, selectedTheme, mapTheme, storageUnavailable: themeStorageUnavailable, terrainError,
         setThemePreview, clearThemePreview, selectMapTheme, saveMapTheme, deleteMapTheme, changeThemeLayer, failTerrain,
@@ -99,16 +95,12 @@ export default function Studio() {
         stop: stopPlayback, togglePlayback, sampleAt, setExportTime, resetToStart, requestFrameRefresh,
     } = usePlayback({ trip, timeline, audio, onTimeJump: () => clearStoryPreview.current() });
     const selectedStop = destinations.find(({ id }) => id === selectedStopId) ?? destinations[0];
-    const motionStop = timeline.stops.find(({ destination }) => destination.id === selectedStop?.id);
-    const selectedKeyframe = motionStop?.keyframe;
-    const flights = timeline.stops.flatMap(({ flight }) => flight ? [flight] : []);
-    const firstEasing = flights[0]?.easing;
-    const allFlightEasing = flights.every(({ easing }) => easing === firstEasing) ? firstEasing : undefined;
-    const stopIndex = timeline.stops.findIndex(({ destination }) => destination.id === selectedStop?.id);
-    const previousStop = timeline.stops[stopIndex - 1]?.destination;
-    const flightLabel = motionStop?.flight
-        ? previousStop ? `Into ${motionStop.destination.name} from ${previousStop.name}` : `Earth zoom into ${motionStop.destination.name}`
-        : undefined;
+    const {
+        selectedKeyframe, flights, allFlightEasing, flightLabel,
+        editKeyframe, changeEasing, changeHoldMotion, previewMotion, selectPreset, selectTripPreset, setTotalDuration,
+    } = useCameraEditing({
+        timeline, camera, selectedStop, onSelectStop: setSelectedStopId, stopPlayback, playRange, sampleAt, resetToStart, requestFrameRefresh,
+    });
     const selectedRoute = activeTool === 'route' ? routes.find(({ id }) => id === selectedRouteId) : undefined;
     const routePreview = useMemo(
         () => previewRoutes(destinations, routes.filter(({ kind }) => kind === 'Route'), (route) => getRoutingResult(route, routing)?.geometry),
@@ -142,11 +134,6 @@ export default function Studio() {
         if (previousStopCount.current > 0 && destinations.length === 0) setActiveTool('place');
         previousStopCount.current = destinations.length;
     }, [destinations.length]);
-
-    const focusPreset = useEffectEvent(() => {
-        if (selectedStop && selectedKeyframe) camera.current?.focus(selectedStop, selectedKeyframe, false);
-    });
-    useEffect(() => { if (presetPreview) focusPreset(); }, [presetPreview]);
 
     let routingStatus: 'pending' | 'fallback' | undefined;
     if (selectedRoute?.kind === 'Route' && (selectedRoute.travelMode === 'Drive' || selectedRoute.travelMode === 'Walk')) {
@@ -224,54 +211,6 @@ export default function Studio() {
         story.closeTool();
         setActiveTool('camera');
         setSelectedStopId(id);
-    }
-
-    function editKeyframe(changes: KeyframeChanges) {
-        if (!selectedStop || !selectedKeyframe) return;
-
-        changeKeyframe(selectedStop.id, changes);
-        camera.current?.focus(selectedStop, { ...selectedKeyframe, ...changes }, false);
-    }
-
-    function showMotionSample(span: { start: number; end: number }, fraction: number) {
-        sampleAt(span, fraction);
-    }
-
-    function changeEasing(easing: CameraEasing, all: boolean) {
-        const flight = motionStop?.flight ?? (all ? flights[0] : undefined);
-        if (!flight) return;
-        setFlightEasing(all ? flights.map(({ destinationId }) => destinationId) : [flight.destinationId], easing);
-        if (!motionStop?.flight) setSelectedStopId(flight.destinationId);
-        showMotionSample(flight, .34);
-    }
-
-    function changeHoldMotion(holdMotion: HoldMotion) {
-        if (!motionStop) return;
-        changeKeyframe(motionStop.destination.id, { holdMotion });
-        if (motionStop.hold.end > motionStop.hold.start) showMotionSample(motionStop.hold, .38);
-    }
-
-    function previewMotion(kind: 'flight' | 'hold') {
-        const span = motionStop?.[kind];
-        if (span && span.end > span.start) playRange(span.start, span.end);
-    }
-
-    function selectPreset(id: CameraPresetId) {
-        applyPreset(id);
-        setPresetPreview((request) => request + 1);
-    }
-
-    function selectTripPreset(id: TripCameraPresetId) {
-        stopPlayback();
-        applyTripCameraPreset(id);
-        resetToStart();
-        setPresetPreview((request) => request + 1);
-    }
-
-    function setTotalDuration(seconds: number) {
-        stopPlayback();
-        changeTripDuration(seconds);
-        requestFrameRefresh();
     }
 
     function changeAspect(next: typeof aspect) {
