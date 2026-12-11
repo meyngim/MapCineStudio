@@ -1,6 +1,9 @@
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { exportBrowser, makeAndDownload } from './support/export';
+
+test.use(exportBrowser);
 
 // V4 acceptance: a branded 3-scene video with a title, a lower-third
 // caption, a logo, and music, made without opening an Advanced section.
@@ -91,11 +94,13 @@ test('the title card is painted at the start of the video', async ({ page }) => 
 });
 
 test('the branded video exports with its music', async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(300_000);
     await brandedProject(page);
     await page.getByRole('button', { name: 'Export', exact: true }).click();
-    const download = page.waitForEvent('download', { timeout: 90_000 });
-    await page.getByRole('dialog').getByRole('button', { name: /^Download/ }).click();
-    const file = await (await download).path();
+    const file = await makeAndDownload(page);
     expect(statSync(file).size).toBeGreaterThan(20_000);
+    // Music means the MP4 has an AAC sound track next to the H.264 video.
+    const bytes = readFileSync(file).toString('latin1');
+    expect(bytes).toContain('avc1');
+    expect(bytes).toContain('mp4a');
 });

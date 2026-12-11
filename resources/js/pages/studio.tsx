@@ -527,6 +527,7 @@ export default function Studio() {
                     timeline={timeline}
                     cameraRef={camera}
                     aspect={aspect}
+                    onAspectChange={changeAspect}
                     composition={composition}
                     title={title}
                     narrationFilename={audio.getAudioBlob() ? narration?.filename : undefined}

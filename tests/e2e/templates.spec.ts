@@ -1,6 +1,9 @@
 import { statSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { exportBrowser, makeAndDownload } from './support/export';
+
+test.use(exportBrowser);
 
 // V5 acceptance: pick a template, replace 3 places, export. The plan's target
 // is under 2 minutes for a person; this checks the flow works end to end and
@@ -29,7 +32,7 @@ test('the gallery filters by category and shows previews', async ({ page }) => {
 });
 
 test('pick a template, replace three places, and export', async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(300_000);
     const started = Date.now();
     await page.goto('/studio');
     await page.getByRole('list', { name: 'Example maps' }).getByRole('button', { name: /Weekend city break/ }).click();
@@ -50,8 +53,6 @@ test('pick a template, replace three places, and export', async ({ page }) => {
     await expect(page.getByTestId('story-layer')).toHaveAttribute('data-painted', /\btitle\b/);
 
     await page.getByRole('button', { name: 'Export', exact: true }).click();
-    const download = page.waitForEvent('download', { timeout: 100_000 });
-    await page.getByRole('dialog').getByRole('button', { name: /^Download/ }).click();
-    expect(statSync(await (await download).path()).size).toBeGreaterThan(20_000);
-    test.info().annotations.push({ type: 'scripted run', description: `${Math.round((Date.now() - started) / 1000)} s including a real-time export` });
+    expect(statSync(await makeAndDownload(page)).size).toBeGreaterThan(20_000);
+    test.info().annotations.push({ type: 'scripted run', description: `${Math.round((Date.now() - started) / 1000)} s including the export` });
 });
