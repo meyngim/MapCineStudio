@@ -7,6 +7,7 @@ import type { Timeline } from '@/data/timeline';
 import type { TripCameraStyle } from '@/data/trip-pacing';
 import { narrationAccept, narrationLimitMB } from '@/hooks/use-narration';
 import type { useNarration } from '@/hooks/use-narration';
+import { useUiText } from '@/stores/editor-preferences';
 import type { NarrationMetadata, OverlayTiming } from '@/types/project';
 import NarrationTrack from './NarrationTrack';
 import PlayBar from './PlayBar';
@@ -59,6 +60,7 @@ function stackBlocks(blocks: EditorBlock[], minimumLength: number) {
 export default function StudioTimeline({
     timeline, tripCameraStyle, tracksExpanded, onToggleTracks, time, playing, selection, narration, audio, onSelect, onPlay, onPause, onSeek, onReorder, onTrim, onSplit, onStoryTiming, strip,
 }: StudioTimelineProps) {
+    const t = useUiText();
     const { stops, total } = timeline;
     const cameraStyleBadge = tripCameraStyle && <span className="mc-timeline-camera-style">
         <Video size={13} aria-hidden="true" /> Camera: {tripCameraStyle.name}{tripCameraStyle.customizedStops.length > 0 ? ' · Customized' : ''}
@@ -292,7 +294,7 @@ export default function StudioTimeline({
                     onClick={onToggleTracks} data-testid="advanced-timeline-toggle"
                     title={tracksExpanded ? 'Back to the scene storyboard' : 'Open the track timeline: camera, route, highlight, text, and narration lanes'}
                     className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/15 px-2.5 text-xs font-semibold text-teal-100 hover:bg-white/10">
-                    <ListTree size={15} aria-hidden="true" /> {tracksExpanded ? 'Storyboard' : 'Advanced timeline'}
+                    <ListTree size={15} aria-hidden="true" /> {t(tracksExpanded ? 'Storyboard' : 'Advanced timeline')}
                 </button>
                 {tracksExpanded && (
                     <div className="mc-timeline-view-controls" role="group" aria-label="Timeline view">

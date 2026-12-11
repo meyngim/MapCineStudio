@@ -36,6 +36,7 @@ import { useProjectLoader, useStudioRoute } from '@/hooks/use-project-loader';
 import { useSceneEditing } from '@/hooks/use-scene-editing';
 import { useSceneStrip } from '@/hooks/use-scene-strip';
 import { useEditorPreferences } from '@/stores/editor-preferences';
+import { useUiLanguage } from '@/hooks/use-ui-language';
 import SceneStrip from '@/components/mapcine/studio/SceneStrip';
 import MusicPanel from '@/components/mapcine/studio/MusicPanel';
 import StoryLayer from '@/components/mapcine/studio/StoryLayer';
@@ -75,6 +76,7 @@ export default function Studio() {
     // previews and for people who turned on Advanced settings.
     const [tracksExpanded, setTracksExpanded] = useState(() => templatePreview || useEditorPreferences.getState().advanced);
     const { appearance, toggleAppearance } = useEditorAppearance();
+    const uiLanguage = useUiLanguage();
     const [mode, setMode] = useState<SelectionMode>('Pin');
     const [aspect, setAspect] = useState(aspectRatios[0]);
     const [exporting, setExporting] = useState(false);
@@ -490,7 +492,7 @@ export default function Studio() {
     );
 
     return (
-        <div data-appearance={appearance} className="mc-studio flex min-h-screen flex-col overflow-x-clip">
+        <div data-appearance={appearance} lang={uiLanguage} className="mc-studio flex min-h-screen flex-col overflow-x-clip">
             <Head title="Studio" />
             <StudioTopBar
                 alternateDraft={previousDraft ? 'previous' : localOnly ? 'local' : undefined}

@@ -613,3 +613,12 @@
         transition-duration: 0.01ms !important; scroll-behavior: auto !important;
     }
 }
+
+/* Khmer chrome (V7): Inter keeps the Latin text as it was; Khmer letters
+   fall through to Kantumruy Pro, with a little more line height for the
+   stacked vowels and subscripts. */
+.mc-studio:lang(km) { font-family: Inter, "Kantumruy Pro", ui-sans-serif, system-ui, sans-serif; }
+.mc-studio:lang(km) :is(.mc-tool-rail button, .mc-guide ol button, .mc-inspector-heading h1) { line-height: 1.35; }
+@media (min-width: 1024px) {
+    .mc-studio:lang(km) .mc-tool-rail button { font-size: .72rem; }
+}

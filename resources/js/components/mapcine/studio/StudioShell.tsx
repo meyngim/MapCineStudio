@@ -1,6 +1,7 @@
 import { ArrowLeft, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { useUiText } from '@/stores/editor-preferences';
 import StudioToolbar from './StudioToolbar';
 import type { StudioToolId } from './StudioToolbar';
 import './studio.css';
@@ -38,6 +39,7 @@ const balancedPreview = 57;
 const clampSplit = (value: number) => Math.round(Math.max(minPreview, Math.min(maxPreview, value)));
 
 export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded, onCollapse, onTool, onSearch, onBack, inspector, canvas, overlay, timeline }: Props) {
+    const t = useUiText();
     const [split, setSplit] = useState(balancedPreview);
     const workspace = useRef<HTMLDivElement>(null);
     const drag = useRef<{ id: number; startY: number; split: number; height: number } | null>(null);
@@ -122,7 +124,7 @@ export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded
                             onClick={() => { restoreBackFocus.current = true; onBack(); }}>
                             <ArrowLeft size={16} aria-hidden="true" />
                         </button>}
-                        <h1 ref={heading} tabIndex={-1} id="studio-preview-tool-title">{panelTitles[tool]}</h1>
+                        <h1 ref={heading} tabIndex={-1} id="studio-preview-tool-title">{t(panelTitles[tool])}</h1>
                         {!places && <button type="button" onClick={onSearch} className="mc-inspector-search">
                             <Search size={14} aria-hidden="true" /> Add place
                         </button>}

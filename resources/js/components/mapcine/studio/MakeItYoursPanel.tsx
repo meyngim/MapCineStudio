@@ -2,6 +2,7 @@ import { Check, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { formatCoordinates } from '@/data/map';
 import { templates } from '@/data/templates';
+import { useUiText } from '@/stores/editor-preferences';
 import { useStudioStore } from '@/stores/studio-store';
 import PlaceSearch from './PlaceSearch';
 
@@ -15,6 +16,7 @@ export default function MakeItYoursPanel({ onSwapped }: MakeItYoursPanelProps) {
     const swapStop = useStudioStore((store) => store.swapStop);
     const finish = useStudioStore((store) => store.finishMakeItYours);
     const [editing, setEditing] = useState<string | undefined>(destinations[0]?.id);
+    const t = useUiText();
     if (!state) return null;
     const template = templates.find(({ id }) => id === state.templateId);
     const left = destinations.filter(({ id }) => !state.swapped.includes(id)).length;
@@ -22,7 +24,7 @@ export default function MakeItYoursPanel({ onSwapped }: MakeItYoursPanelProps) {
     return (
         <section aria-label="Make it yours" className="mc-make-yours grid gap-3 rounded-xl border p-3" data-testid="make-it-yours">
             <div>
-                <h2 className="flex items-center gap-1.5 font-display text-sm font-semibold"><Sparkles size={15} aria-hidden="true" /> Make it yours</h2>
+                <h2 className="flex items-center gap-1.5 font-display text-sm font-semibold"><Sparkles size={15} aria-hidden="true" /> {t('Make it yours')}</h2>
                 <p className="mt-1 text-xs text-[var(--mc-muted)]">
                     {template ? `${template.name}: ` : ''}replace each place with your own. Captions, titles and highlights follow.
                 </p>
@@ -38,7 +40,7 @@ export default function MakeItYoursPanel({ onSwapped }: MakeItYoursPanelProps) {
                                 <button type="button" className="mc-make-yours-replace" aria-expanded={editing === id}
                                     aria-label={`Replace place ${index + 1}, ${name}`}
                                     onClick={() => setEditing(editing === id ? undefined : id)}>
-                                    {done ? 'Change' : 'Replace'}
+                                    {t(done ? 'Change' : 'Replace')}
                                 </button>
                             </div>
                             {editing === id && (
@@ -65,7 +67,7 @@ export default function MakeItYoursPanel({ onSwapped }: MakeItYoursPanelProps) {
                 })}
             </ol>
             <button type="button" className="mc-make-yours-done" onClick={finish}>
-                {left === 0 ? 'Done' : `Keep the other ${left === 1 ? 'place' : `${left} places`} and finish`}
+                {left === 0 ? t('Done') : `Keep the other ${left === 1 ? 'place' : `${left} places`} and finish`}
             </button>
         </section>
     );

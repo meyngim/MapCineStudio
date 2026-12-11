@@ -2,6 +2,7 @@ import { LayoutTemplate, MapPin } from 'lucide-react';
 import { useState } from 'react';
 import { templates } from '@/data/templates';
 import type { PlaceResult } from '@/data/map';
+import { useUiText } from '@/stores/editor-preferences';
 import PlaceSearch from './PlaceSearch';
 import TemplatePreview from './TemplatePreview';
 import TemplatesPicker from './TemplatesPicker';
@@ -22,23 +23,24 @@ const starters = featuredIds.flatMap((id) => templates.filter((template) => temp
 
 export default function StartScreen({ onAddPlace, onUseTemplate, onTemplateLoaded }: StartScreenProps) {
     const [browsing, setBrowsing] = useState(false);
+    const t = useUiText();
     return (
         <div className="mc-start" data-testid="start-screen">
             <div className="mc-start-card mc-studio-dialog">
-                <p className="mc-start-kicker"><MapPin size={14} aria-hidden="true" /> New map video</p>
-                <h2 className="mc-start-title">Where to first?</h2>
-                <p className="mc-start-lede">Search for a place. Add a second one and MapCine flies the camera between them.</p>
+                <p className="mc-start-kicker"><MapPin size={14} aria-hidden="true" /> {t('New map video')}</p>
+                <h2 className="mc-start-title">{t('Where to first?')}</h2>
+                <p className="mc-start-lede">{t('Search for a place. Add a second one and MapCine flies the camera between them.')}</p>
                 <PlaceSearch
                     quickAdd
                     autoFocus
-                    label="Where to first?"
-                    placeholder="Try Phnom Penh, Tokyo, or Paris"
+                    label={t('Where to first?')}
+                    placeholder={t('Try Phnom Penh, Tokyo, or Paris')}
                     disabled={false}
                     getCenter={() => undefined}
                     onSelect={() => {}}
                     onAdd={(place, name) => onAddPlace(place, name)}
                 />
-                <div className="mc-start-divider"><span>or start from a template</span></div>
+                <div className="mc-start-divider"><span>{t('or start from a template')}</span></div>
                 <ul className="mc-start-templates" aria-label="Example maps">
                     {starters.map((template) => (
                         <li key={template.id}>

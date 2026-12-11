@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleAlert, Download, Eye, Keyboard, LayoutTemplate, LoaderCircle, Pause, Redo2, Undo2 } from 'lucide-react';
 import type { LabelLanguage } from '@/data/themes';
+import { useUiText } from '@/stores/editor-preferences';
 import { useStudioStore } from '@/stores/studio-store';
 import StudioSettings from './StudioSettings';
 import TemplatesPicker from './TemplatesPicker';
@@ -45,6 +46,7 @@ export default function StudioTopBar({
     const saveProject = useStudioStore((state) => state.saveProject);
     const [templatesOpen, setTemplatesOpen] = useState(false);
     const header = useRef<HTMLElement>(null);
+    const t = useUiText();
 
     useLayoutEffect(() => {
         const element = header.current;
@@ -61,12 +63,12 @@ export default function StudioTopBar({
         };
     }, []);
 
-    const statusText =
+    const statusText = t(
         templatePreview ? 'Template preview · changes are not saved' :
         saveStatus === 'saving' ? 'Saving…' :
         saveStatus === 'error' ? 'Couldn’t save' :
         saveStatus === 'saved' ? (isSignedIn ? 'Saved to your account' : 'Saved in this browser') :
-        'Not saved yet';
+        'Not saved yet');
 
     return (
         <header ref={header} className="mc-studio-header shrink-0 border-b px-3 sm:px-4">
@@ -121,7 +123,7 @@ export default function StudioTopBar({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-sm font-medium text-white/80 transition hover:bg-white/10"
                 >
                     <LayoutTemplate className="h-4 w-4" />
-                    <span className="sr-only sm:not-sr-only">Templates</span>
+                    <span className="sr-only sm:not-sr-only">{t('Templates')}</span>
                 </button>}
                 <button
                     type="button"
@@ -133,7 +135,7 @@ export default function StudioTopBar({
                         : 'border-white/15 text-white/80 hover:bg-white/10'}`}
                 >
                     {playing ? <Pause className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    {playing ? 'Pause' : 'Preview'}
+                    {t(playing ? 'Pause' : 'Preview')}
                 </button>
                 <div role="group" aria-label="Edit history" className="mc-history-actions">
                     <button type="button" aria-label="Undo" aria-keyshortcuts="Meta+Z Control+Z"
@@ -154,12 +156,12 @@ export default function StudioTopBar({
                 <button
                     type="button"
                     onClick={onExport}
-                    aria-label="Export"
+                    aria-label={t('Export')}
                     disabled={!canExport}
                     title={canExport ? 'Export as an MP4 video' : 'Add a destination to export'}
                     className="mc-export-trigger inline-flex items-center gap-1.5 rounded-lg bg-teal-500 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-teal-400 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-teal-500"
                 >
-                    <Download className="h-4 w-4" aria-hidden="true" /> <span>Export</span>
+                    <Download className="h-4 w-4" aria-hidden="true" /> <span>{t('Export')}</span>
                 </button>
             </div>
 

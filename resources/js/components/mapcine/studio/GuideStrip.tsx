@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react';
 import { useState } from 'react';
+import { useUiText } from '@/stores/editor-preferences';
 
 // A three-step path for first-time users: add places, pick a look, preview
 // and download. Each step is a button that does the next action, and the
@@ -23,6 +24,7 @@ function readDismissed() {
 
 export default function GuideStrip({ placesDone, styleDone, finishDone, onPlaces, onStyle, onFinish }: GuideStripProps) {
     const [dismissed, setDismissed] = useState(readDismissed);
+    const t = useUiText();
     if (dismissed) return null;
 
     const steps: { id: GuideStepId; label: string; done: boolean; run: () => void }[] = [
@@ -44,9 +46,9 @@ export default function GuideStrip({ placesDone, styleDone, finishDone, onPlaces
                 {steps.map(({ id, label, done, run }, index) => (
                     <li key={id}>
                         <button type="button" onClick={run} data-done={done} data-next={id === next}
-                            aria-label={`Step ${index + 1}: ${label}${done ? ', done' : ''}`}>
+                            aria-label={`${t('Step')} ${index + 1}: ${t(label)}${done ? t(', done') : ''}`}>
                             <span className="mc-guide-mark" aria-hidden="true">{done ? <Check size={12} /> : index + 1}</span>
-                            {label}
+                            {t(label)}
                         </button>
                     </li>
                 ))}

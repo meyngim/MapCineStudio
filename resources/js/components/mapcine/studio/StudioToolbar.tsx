@@ -1,5 +1,6 @@
 import { Clapperboard, Layers, MapPin, Music, Palette, Route as RouteIcon, Type, Video } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useUiText } from '@/stores/editor-preferences';
 
 export type StudioToolId = 'place' | 'camera' | 'route' | 'highlight' | 'callout' | 'titles' | 'music' | 'theme';
 
@@ -29,13 +30,14 @@ type StudioToolbarProps = {
 };
 
 export default function StudioToolbar({ activeTool, onSelect }: StudioToolbarProps) {
+    const t = useUiText();
     return (
         <nav aria-label="Story tools" className="mc-tool-rail">
             {tools.map(({ id, label, tip, icon: Icon }) => (
-                <button key={id} type="button" onClick={() => onSelect(id)} title={tip}
+                <button key={id} type="button" onClick={() => onSelect(id)} title={t(tip)}
                     aria-pressed={activeTool === id} aria-controls="studio-preview-tool-panel">
                     <Icon className="size-5" aria-hidden="true" />
-                    {label}
+                    {t(label)}
                 </button>
             ))}
         </nav>
