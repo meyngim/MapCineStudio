@@ -159,7 +159,7 @@ V3:
 - **Saved times stay as the source the player reads.** `startSeconds` and `endSeconds` remain on every overlay and are re-resolved by the store after each scene edit, so playback, export and the old track editor needed no changes. The version 3 migration step only bumps the number; anchors are derived on load from the saved times, which keeps old projects identical.
 - **No separate ripple switch.** Scenes are sequential, so resizing one already pushes the rest, and anchored text now moves with them. That is the ripple edit; a toggle would only add a choice beginners do not need.
 - **Zoom is Fit, − and +.** The old "Detail" button is replaced by zoom steps of 1.5×.
-- **The camera-style badge** that sat under the play bar (see below)
+- **The camera-style badge** that sat under the play bar when the timeline was closed now shows only in the Advanced timeline header, since the storyboard took its place.
 
 V4:
 - **Music is made by code, not a licensed library.** Five tracks are generated and synthesized in the browser, so there is no audio file and no licence to manage. Upload covers anything else. Uploaded music lives in the browser (IndexedDB) and does not travel with a cloud-saved project yet.
@@ -167,4 +167,8 @@ V4:
 - **No "cut" transition.** The plan listed cut, fade and wipe. A map flight has no cut to make, so the choices are None (fly straight through), Fade and Wipe, played as each scene starts.
 - **Logo and brand kit live in Titles**, not Theme: the Theme panel's title "Map appearance" is a stable label and is about the map itself.
 - **Entrance animations play in motion only.** A paused preview shows text settled in place, so opening a scene at its first moment still shows its caption.
-- **The camera-style badge** that sat under the play bar when the timeline was closed now shows only in the Advanced timeline header, since the storyboard took its place.
+
+V5:
+- **Previews are drawn, not recorded.** Each card shows a small animated route map made from the template's own places and theme colours, instead of a video clip. It costs nothing to load and is always in step with the template.
+- **"Restyles automatically" means the template's look stays and follows the new places.** Replacing a place keeps the scene, so the camera style, timing, captions, title card, music and transitions stay; names in text are swapped, and rings and pins move with their place. Camera zoom is kept from the template rather than recomputed for the new place's size.
+- **Templates are not versioned project files.** They are built in code at load time, so they always use the current project version.
