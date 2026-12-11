@@ -1,4 +1,4 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import CalloutPanel from '@/components/mapcine/studio/CalloutPanel';
 import CameraPanel from '@/components/mapcine/studio/CameraPanel';
@@ -22,17 +22,18 @@ import type { TripCameraPresetId } from '@/data/trip-pacing';
 import { aspectRatios, placeZoom } from '@/data/map';
 import type { SelectionMode } from '@/data/map';
 import { previewRoutes } from '@/data/routes';
-import { isBundledNarration, poipetTemplateId } from '@/data/templates';
+import { poipetTemplateId } from '@/data/templates';
 import type { CustomThemeDraft } from '@/data/themes';
 import { buildTimeline } from '@/data/timeline';
 import { useEditorAppearance } from '@/hooks/use-editor-appearance';
 import { useNarration } from '@/hooks/use-narration';
 import { usePlayback } from '@/hooks/use-playback';
+import { useProjectLoader, useStudioRoute } from '@/hooks/use-project-loader';
 import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry';
 import { useStoryTools } from '@/hooks/use-story-tools';
 import { useThemeControls } from '@/hooks/use-theme-controls';
 import { useStudioHistory } from '@/hooks/use-studio-history';
-import { draftNarrationDatabases, readGuestDraft, resolveBrowserDraft, startAutosave } from '@/stores/project-autosave';
+import { draftNarrationDatabases } from '@/stores/project-autosave';
 import { useStudioStore } from '@/stores/studio-store';
 import type { CameraEasing, HoldMotion, KeyframeChanges } from '@/types/project';
 
@@ -44,7 +45,7 @@ export default function Studio() {
         destinations, routes, destinationActions, changeRoute,
         keyframes, tripCameraPreset, changeKeyframe, setFlightEasing, applyPreset, applyTripCameraPreset, changeTripDuration, earthZoomOpening, setEarthZoomOpening,
         narration, setNarration, reorderStop, splitBlock, highlights, callouts, flowArrows, customPins,
-        themeSettings, setLanguage, hydrate, uploadNarrationAudio,
+        themeSettings, setLanguage, uploadNarrationAudio,
     } = useStudioStore();
     const activeTool = useStudioStore((state) => state.activeTool);
     const setActiveTool = useStudioStore((state) => state.setActiveTool);
@@ -54,15 +55,7 @@ export default function Studio() {
     const setSelectedStopId = useStudioStore((state) => state.setSelectedStopId);
     const projectKey = useStudioStore((state) => state.projectKey);
     const title = useStudioStore((state) => state.title);
-    const narrationAudioUrl = useStudioStore((state) => state.narrationAudioUrl);
-    const isSignedIn = useStudioStore((state) => state.isSignedIn);
-    const { props: { auth: { user } }, url } = usePage();
-    const params = new URLSearchParams(url.split('?')[1]);
-    const templatePreview = params.get('template') === poipetTemplateId;
-    const previousDraft = params.get('draft') === 'previous';
-    const localOnly = previousDraft || params.get('draft') === 'local' || (!templatePreview && params.get('design') === 'preview');
-    const [draftSlot] = useState(() => resolveBrowserDraft(previousDraft));
-    const [browserDraftLinks, setBrowserDraftLinks] = useState({ local: false, previous: false });
+    const { user, templatePreview, previousDraft, localOnly, draftSlot } = useStudioRoute();
     const [tracksExpanded, setTracksExpanded] = useState(templatePreview);
     const { appearance, toggleAppearance } = useEditorAppearance();
     const [mode, setMode] = useState<SelectionMode>('Pin');
@@ -137,44 +130,10 @@ export default function Studio() {
         afterApply: requestFrameRefresh,
     });
 
-    // Load the saved project (cloud for signed-in users, browser draft for
-    // guests) and start the debounced guest autosave.
-    useEffect(() => {
-        if (templatePreview) {
-            useStudioStore.getState().loadTemplate(poipetTemplateId);
-            setTracksExpanded(true);
-            return;
-        }
-        const stopAutosave = startAutosave(useStudioStore);
-        void hydrate(!localOnly && !!user, draftSlot);
-        return stopAutosave;
-    }, [hydrate, draftSlot, localOnly, templatePreview, user]);
-
-    useEffect(() => {
-        setBrowserDraftLinks({
-            local: !!(readGuestDraft('primary') || readGuestDraft('previous')),
-            previous: draftSlot === 'primary' && !!readGuestDraft('previous'),
-        });
-    }, [draftSlot]);
-
-    // When a project loads, sync the narration audio: no narration clears
-    // the track; a cloud URL fetches it back; a guest project relies on the
-    // IndexedDB restore in use-narration.
-    useEffect(() => {
-        if (projectKey === 0) return;
-        if (!narration) {
-            audio.clear();
-            return;
-        }
-        // Built-in narration is shared app media, not a recording from the draft.
-        const bundled = isBundledNarration(narrationAudioUrl);
-        if (narrationAudioUrl && (bundled || isSignedIn)) {
-            audio.clear();
-            void audio.loadRemote(narrationAudioUrl, narration);
-        }
-        // Runs when a project (or template) loads, not on every narration edit.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [projectKey]);
+    const { browserDraftLinks } = useProjectLoader({
+        user, templatePreview, previousDraft, localOnly, draftSlot, audio,
+        onTemplatePreview: () => setTracksExpanded(true),
+    });
 
     // A fresh studio opens on Add place, not on the Camera panel's disabled
     // controls; clearing or removing the last stop returns there too. An
