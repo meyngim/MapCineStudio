@@ -124,14 +124,14 @@ export default function ScenesPanel({
 
     if (!scenes.length) {
         return (
-            <section aria-label="Scenes" className="mc-scenes">
+            <section aria-label="Your scenes" className="mc-scenes">
                 <p className="mc-scenes-empty">Add a place first. Each place becomes a scene you can frame by moving the map.</p>
             </section>
         );
     }
 
     return (
-        <section aria-label="Scenes" className="mc-scenes" data-testid="scenes-panel">
+        <section aria-label="Your scenes" className="mc-scenes" data-testid="scenes-panel">
             <p className="mc-scenes-hint">Pick a scene. Move the map until it looks right, then press <strong>Use this view</strong>.</p>
             <ol className="mc-scene-list" aria-label="Scene list">
                 {scenes.map((scene, index) => {

@@ -73,7 +73,7 @@ export default function MusicPanel({ status, hasNarration }: MusicPanelProps) {
     }
 
     return (
-        <section ref={panel} aria-label="Music" className="grid min-w-0 gap-3 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
+        <section ref={panel} aria-label="Music settings" className="grid min-w-0 gap-3 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
             <h2 className="font-display text-sm font-semibold">Background music</h2>
             <div className="mc-music-tracks" role="radiogroup" aria-label="Music track">
                 <button type="button" role="radio" aria-checked={!music} onClick={() => setMusic(undefined)} className="mc-music-track">

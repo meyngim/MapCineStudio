@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LayoutTemplate, MapPin, X } from 'lucide-react';
 import { poipetTemplateId, poipetTemplatePreview, templates } from '@/data/templates';
@@ -25,6 +25,10 @@ export default function TemplatesPicker({ onClose, onTemplateLoaded, showLocalDr
     const isSignedIn = useStudioStore((state) => state.isSignedIn);
     const loadTemplate = useStudioStore((state) => state.loadTemplate);
     const [pendingId, setPendingId] = useState<string | undefined>();
+    const confirmRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (pendingId) confirmRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    }, [pendingId]);
     const [category, setCategory] = useState<TemplateCategory | 'All'>('All');
     const shown = category === 'All' ? templates : templates.filter((template) => template.category === category);
 
@@ -115,8 +119,11 @@ export default function TemplatesPicker({ onClose, onTemplateLoaded, showLocalDr
                     </nav>
                 )}
                 {pendingId ? (
-                    <div className="mt-5 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4">
-                        <p className="text-sm font-medium text-amber-200">Replace your current map?</p>
+                    // Pinned to the bottom of the dialog: the card that was
+                    // clicked can be far up a long gallery.
+                    <div ref={confirmRef} role="alertdialog" aria-label="Replace your current map?"
+                        className="mc-template-confirm sticky bottom-0 mt-5 rounded-xl border border-amber-400/40 p-4 shadow-2xl">
+                        <p className="text-sm font-medium text-amber-200">Replace your current map with “{templates.find((item) => item.id === pendingId)?.name}”?</p>
                         <p className="mt-1 text-sm text-white/70">
                             {isSignedIn
                                 ? 'Your current map stays saved in your account. This starts a new map from the template.'

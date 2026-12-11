@@ -26,7 +26,7 @@ export default function CalloutPanel({
     const panel = useSidebarScroll(selected?.id ?? 'list');
     const names = new Map(destinations.map(({ id, name }) => [id, name]));
     return (
-        <section ref={panel} aria-label="Text on the map" className="grid min-w-0 gap-3 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
+        <section ref={panel} aria-label="Text settings" className="grid min-w-0 gap-3 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
             <h2 className="font-display text-sm font-semibold">{selected ? 'Text details' : 'Text on the map'}</h2>
             {!selected && (destinations.length > 0 ? (
                 <div className="grid gap-2">

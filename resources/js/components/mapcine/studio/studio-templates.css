@@ -19,7 +19,7 @@
 .mc-studio .mc-template-tabs button span { color: var(--mc-muted); font-size: .7rem; }
 .mc-studio .mc-template-tabs button:hover { background: var(--mc-mint); }
 .mc-studio .mc-template-tabs button[aria-selected="true"] { background: var(--mc-action); border-color: var(--mc-action); color: #fff; }
-.mc-studio .mc-template-tabs button[aria-selected="true"] span { color: #ffffffcc; }
+.mc-studio .mc-template-tabs button[aria-selected="true"] span { color: #fff; }
 
 .mc-studio .mc-start-browse {
     display: inline-flex; align-items: center; justify-content: center; gap: .4rem; width: 100%; min-height: 2.5rem; margin-top: .5rem;
@@ -37,3 +37,10 @@
 .mc-studio .mc-make-yours-done {
     min-height: 2.4rem; border: 0; border-radius: 10px; background: var(--mc-action); color: #fff; font-weight: 650; cursor: pointer;
 }
+
+/* "Replace your current map?" stays in view at the bottom of the gallery. */
+.mc-studio .mc-template-confirm { background: var(--mc-card); z-index: 2; }
+.mc-studio .mc-template-confirm::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgb(251 191 36 / .12); pointer-events: none;
+}
+.mc-studio .mc-template-confirm > * { position: relative; }

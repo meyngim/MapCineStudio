@@ -335,7 +335,7 @@ export default function ExportDialog({
                                     className={`${optionButton(preset?.id === item.id)} text-left`}
                                 >
                                     <span className="block">{item.label}</span>
-                                    <span className="block text-[11px] font-normal opacity-70">{item.detail}</span>
+                                    <span className="block text-xs font-normal">{item.detail}</span>
                                 </button>
                             ))}
                         </div>
