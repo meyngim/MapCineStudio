@@ -4,7 +4,7 @@ import type { GeoJSONSource, MapLibreEvent, MapMouseEvent } from 'maplibre-gl';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { fitComposition } from '@/data/video-frame';
 import { findAdminArea } from '@/data/boundaries';
@@ -61,6 +61,8 @@ type StudioCanvasProps = {
     // The user dragged, scrolled, used the keyboard, or pressed a navigator
     // button. Moves the studio makes itself (playback, fly to a scene) are not reported.
     onUserCameraMove?: (view: CameraView) => void;
+    // Title cards, captions, logo and transitions, drawn over the map (V4).
+    storyLayer?: ReactNode;
     story: {
         highlights: Timeline['highlights'];
         callouts: Timeline['callouts'];
@@ -80,7 +82,7 @@ type StudioCanvasProps = {
 
 export default function StudioCanvas({
     destinations, destinationActions, routePreview, mode, onModeChange, onRouteSelect, cameraRef, playing, time, story,
-    theme, themeOptions, themeLayers, labelLanguage, onThemeChange, onTerrainError, aspect, onAspectChange, frame, onUserCameraMove,
+    theme, themeOptions, themeLayers, labelLanguage, onThemeChange, onTerrainError, aspect, onAspectChange, frame, onUserCameraMove, storyLayer,
 }: StudioCanvasProps) {
     const [ready, setReady] = useState(false);
     const [pickingStops, setPickingStops] = useState(false);
@@ -450,6 +452,7 @@ export default function StudioCanvas({
                         style={{ aspectRatio: ratio, "--mc-ratio": ratio } as CSSProperties}
                     >
                         <div ref={container} className="mc-pick-surface mc-video-composition" style={{ width, height }} data-picking={isPicking} />
+                        {storyLayer}
                         {(mapError || !ready) && (
                             <p role="status" className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 text-center text-sm text-slate-200">
                                 {mapError || 'Loading map…'}

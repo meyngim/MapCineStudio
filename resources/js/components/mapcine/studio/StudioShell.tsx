@@ -8,10 +8,11 @@ import './studio-sidebar.css';
 import './studio-start.css';
 import './studio-scenes.css';
 import './studio-storyboard.css';
+import './studio-story.css';
 
 const panelTitles: Record<StudioToolId, string> = {
     place: 'Places', camera: 'Scenes', route: 'Travel between places',
-    highlight: 'Highlight areas', callout: 'Text on the map', theme: 'Map appearance',
+    highlight: 'Highlight areas', callout: 'Text on the map', titles: 'Titles and branding', music: 'Music', theme: 'Map appearance',
 };
 
 type Props = {

@@ -2,7 +2,13 @@ import { cameraAtTime, visibleAt } from '@/data/timeline';
 import type { Timeline } from '@/data/timeline';
 import type { ExportQuality } from '@/data/video-frame';
 import type { StudioCameraHandle } from '@/hooks/use-camera-playback';
-import type { Callout, CustomPin, Destination, FlowArrow, Highlight, TripTiming } from '@/types/project';
+import { musicGainCurve } from '@/data/music';
+import type { DuckWindow } from '@/data/music';
+import { paintStory, sceneStarts, storyCaptions } from '@/data/story-paint';
+import { pinLabel } from '@/data/story-styles';
+import type { Callout, CustomPin, Destination, FlowArrow, Highlight, MusicSettings, StorySettings, TripTiming } from '@/types/project';
+import { pinImages } from './pin-images';
+import { loadImage, waitForStoryFonts } from './story-assets';
 
 // Client-side export: the live map animation is played back through the
 // project's own timing model (camera.play + cameraAtTime) while a
@@ -34,6 +40,7 @@ export type ExportTrip = TripTiming & {
     callouts?: Callout[];
     flowArrows?: FlowArrow[];
     customPins?: CustomPin[];
+    story?: StorySettings;
 };
 
 export type ExportResult = {
@@ -51,6 +58,8 @@ export type ExportProjectArgs = {
     composition: { width: number; height: number };
     dimensions: { width: number; height: number };
     narrationBlob?: Blob;
+    // Background music already rendered or decoded, and where the narration speaks.
+    music?: { buffer: AudioBuffer; settings: MusicSettings; ducks: DuckWindow[] };
     options: ExportOptions;
     signal?: AbortSignal;
     onProgress?: (seconds: number, total: number) => void;
@@ -118,30 +127,35 @@ function drawDestinationPin(ctx: CanvasRenderingContext2D, x: number, y: number,
     ctx.fillText(String(index + 1), x, y - 22);
 }
 
-function drawCustomPin(ctx: CanvasRenderingContext2D, x: number, y: number, pin: CustomPin, scale: number) {
-    const radius = Math.max(8, 11 * scale);
-    ctx.beginPath();
-    ctx.arc(x, y - radius, radius, 0, Math.PI * 2);
-    ctx.fillStyle = pin.color || '#14b8a6';
+// The pin chip the studio shows: icon and label on a dark box, sitting on the point.
+function drawCustomPin(ctx: CanvasRenderingContext2D, x: number, y: number, pin: CustomPin, icon?: HTMLImageElement) {
+    const label = pin.label.trim() || pinLabel(pin.type);
+    ctx.font = '500 12px Inter, sans-serif';
+    const iconSize = 16;
+    const padding = 8;
+    const gap = 6;
+    const textWidth = Math.min(130, ctx.measureText(label).width);
+    const boxWidth = padding * 2 + iconSize + gap + textWidth;
+    const boxHeight = 26;
+    const boxX = x - boxWidth / 2;
+    const boxY = y - boxHeight;
+    roundedRect(ctx, boxX, boxY, boxWidth, boxHeight, 6);
+    ctx.fillStyle = '#0d1512';
     ctx.fill();
-    ctx.lineWidth = Math.max(1.5, 2 * scale);
-    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.stroke();
-    if (!pin.label.trim()) return;
-
-    ctx.font = `500 ${Math.round(Math.max(11, 13 * scale))}px Inter, sans-serif`;
-    const padding = 6 * scale;
-    const textWidth = ctx.measureText(pin.label).width;
-    const boxHeight = Math.round(20 * scale);
-    const boxX = x + radius + 4;
-    const boxY = y - radius - boxHeight / 2;
-    roundedRect(ctx, boxX, boxY, textWidth + padding * 2, boxHeight, boxHeight / 2);
-    ctx.fillStyle = 'rgba(13, 21, 18, 0.88)';
-    ctx.fill();
+    if (icon) ctx.drawImage(icon, boxX + padding, boxY + (boxHeight - iconSize) / 2, iconSize, iconSize);
+    else {
+        ctx.beginPath();
+        ctx.arc(boxX + padding + iconSize / 2, boxY + boxHeight / 2, 5, 0, Math.PI * 2);
+        ctx.fillStyle = pin.color || '#14b8a6';
+        ctx.fill();
+    }
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(pin.label, boxX + padding, y - radius);
+    ctx.fillText(label, boxX + padding + iconSize + gap, boxY + boxHeight / 2, textWidth);
 }
 
 function drawCallouts(
@@ -153,6 +167,8 @@ function drawCallouts(
     for (const block of callouts) {
         const { item } = block;
         const stop = stops.get(item.destinationId);
+        // Only location tags sit on the map; other caption styles are painted by paintStory.
+        if (item.preset && item.preset !== 'tag') continue;
         if (!stop || !item.text.trim() || !visibleAt(block, time)) continue;
         const point = camera.project(stop.lng, stop.lat);
         if (!point) continue;
@@ -202,7 +218,7 @@ function drawWatermark(ctx: CanvasRenderingContext2D, width: number, height: num
 }
 
 export async function exportProject(args: ExportProjectArgs): Promise<ExportResult> {
-    const { canvas, camera, trip, timeline, composition, dimensions, narrationBlob, options, signal, onProgress } = args;
+    const { canvas, camera, trip, timeline, composition, dimensions, narrationBlob, music, options, signal, onProgress } = args;
     if (!timeline.total || timeline.total <= 0) {
         throw new Error('Add a destination before exporting — there is nothing to record yet.');
     }
@@ -222,24 +238,47 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
     const ctx = offscreen.getContext('2d');
     if (!ctx) throw new Error('The export canvas could not be created.');
 
+    // Story elements: fonts, the logo, and pin icons are loaded before the
+    // first frame so no frame is drawn with a fallback font or a missing logo.
+    const story = trip.story;
+    const captions = storyCaptions(timeline.callouts, trip.destinations);
+    const starts = sceneStarts(timeline.stops);
+    await waitForStoryFonts(story);
+    const logo = story?.logo ? await loadImage(story.logo.src).catch(() => undefined) : undefined;
+    const pinIcons = await pinImages(trip.customPins ?? []);
+
     // Narration: decode once, then feed it into the recording through a
     // MediaStreamDestination. The source starts in the same tick as the
     // camera playback, so the voice stays in sync with the animation.
+    // Music joins the same destination through a gain node that follows the
+    // volume curve the preview uses.
     let audioContext: AudioContext | undefined;
     let audioSource: AudioBufferSourceNode | undefined;
+    let musicSource: AudioBufferSourceNode | undefined;
+    let musicGain: GainNode | undefined;
     let audioDestination: MediaStreamAudioDestinationNode | undefined;
-    if (narrationBlob) {
+    if (narrationBlob || music) {
+        audioContext = new AudioContext();
+        audioDestination = audioContext.createMediaStreamDestination();
+    }
+    if (narrationBlob && audioContext && audioDestination) {
         try {
-            audioContext = new AudioContext();
             const buffer = await audioContext.decodeAudioData(await narrationBlob.arrayBuffer());
-            audioDestination = audioContext.createMediaStreamDestination();
             audioSource = audioContext.createBufferSource();
             audioSource.buffer = buffer;
             audioSource.connect(audioDestination);
         } catch {
-            await audioContext?.close().catch(() => undefined);
+            await audioContext.close().catch(() => undefined);
             throw new Error('The narration could not be decoded, so the export was stopped. Remove the narration or try another audio file.');
         }
+    }
+    if (music && audioContext && audioDestination) {
+        musicSource = audioContext.createBufferSource();
+        musicSource.buffer = music.buffer;
+        musicSource.loop = music.settings.track === 'upload';
+        musicGain = audioContext.createGain();
+        musicGain.gain.value = 0;
+        musicSource.connect(musicGain).connect(audioDestination);
     }
 
     const videoTrack = offscreen.captureStream(options.frameRate).getVideoTracks()[0];
@@ -289,10 +328,11 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
         }
         for (const pin of trip.customPins ?? []) {
             const point = onScreen(camera, pin.lng, pin.lat, composition.width, composition.height);
-            if (point) drawCustomPin(ctx, point.x, point.y, pin, 1);
+            if (point) drawCustomPin(ctx, point.x, point.y, pin, pinIcons.get(`${pin.type}:${pin.color}`));
         }
         drawCallouts(ctx, camera, timeline.callouts, trip.destinations, currentTime, 1);
         ctx.restore();
+        if (story) paintStory(ctx, { width, height, time: currentTime, total: timeline.total, story, captions, sceneStarts: starts, logo });
         if (!options.hideWatermark) drawWatermark(ctx, width, height);
         resolveRender?.();
     };
@@ -349,10 +389,19 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
         await Promise.race([firstFrame, aborted]);
         recorder.start(250);
         recorderStarted = true;
-        if (audioSource && audioContext) {
+        if (audioContext) {
             await audioContext.resume();
-            audioSource.start();
-            audioSource.stop(audioContext.currentTime + timeline.total);
+            const at = audioContext.currentTime;
+            if (audioSource) {
+                audioSource.start(at);
+                audioSource.stop(at + timeline.total);
+            }
+            if (musicSource && musicGain && music) {
+                const curve = musicGainCurve(0, timeline.total, music.settings, music.ducks);
+                musicGain.gain.setValueCurveAtTime(curve, at, Math.max(0.05, (curve.length - 1) / 20));
+                musicSource.start(at);
+                musicSource.stop(at + timeline.total);
+            }
         }
         await Promise.race([startPlayback(), aborted]);
         if (cancelled) throw new DOMException('Export cancelled.', 'AbortError');

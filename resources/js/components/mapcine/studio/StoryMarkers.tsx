@@ -1,4 +1,3 @@
-import { Anchor, Briefcase, Building, Factory, MapPin } from 'lucide-react';
 import { Marker } from 'maplibre-gl';
 import type { MapLibreMap } from 'maplibre-gl';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -7,9 +6,9 @@ import { createPortal } from 'react-dom';
 import type { Coordinate } from '@/data/routes';
 import { visibleAt } from '@/data/timeline';
 import type { Timeline } from '@/data/timeline';
+import { pinLabel } from '@/data/story-styles';
 import type { CustomPin, Destination, Highlight } from '@/types/project';
-
-const pinIcons = { company: Building, project: Briefcase, factory: Factory, port: Anchor, place: MapPin };
+import { pinIcons } from './pin-icons';
 
 type StoryMarkersProps = {
     map: RefObject<MapLibreMap | null>;
@@ -29,9 +28,11 @@ export default function StoryMarkers({ map, pins, callouts, destinations, draft,
     const moveVertex = useEffectEvent(onVertex);
     const anchors = useMemo(() => {
         const stops = new Map(destinations.map((stop) => [stop.id, stop]));
+        // Only location tags sit on the map; other text styles are drawn on
+        // the screen by StoryLayer.
         return callouts.flatMap((block) => {
             const stop = stops.get(block.item.destinationId);
-            return stop ? [{ ...block, stop }] : [];
+            return stop && (!block.item.preset || block.item.preset === 'tag') ? [{ ...block, stop }] : [];
         });
     }, [callouts, destinations]);
     const vertices = useMemo(() => {
@@ -110,7 +111,7 @@ export default function StoryMarkers({ map, pins, callouts, destinations, draft,
                 return elements[id] && createPortal(
                     <span className="flex w-max max-w-40 items-center gap-1.5 rounded-md border border-white/20 bg-[#0D1512] px-2 py-1 text-xs text-white shadow-md">
                         <Icon size={16} className="shrink-0" style={{ color }} aria-hidden="true" />
-                        <span className="truncate capitalize">{label || type}</span>
+                        <span className="truncate">{label || pinLabel(type)}</span>
                     </span>, elements[id], id,
                 );
             })}

@@ -1,0 +1,69 @@
+/* V4 story elements: the layer over the map, and the Titles, Music, Text and pin pickers. */
+.mc-studio .mc-story-layer { pointer-events: none; z-index: 2; }
+.mc-studio .mc-story-layer canvas { display: block; }
+.mc-studio .mc-logo-handle {
+    position: absolute; pointer-events: auto; cursor: move; touch-action: none; padding: 0;
+    border: 1.5px dashed #fff; border-radius: 4px; background: transparent;
+    box-shadow: 0 0 0 1px #0d151288; outline-offset: 2px;
+}
+.mc-studio .mc-logo-handle:focus-visible { outline: 2px solid var(--mc-accent); }
+
+.mc-studio .mc-titles-card { display: grid; gap: .6rem; padding: .65rem; border: 1px solid var(--mc-line); border-radius: 10px; background: var(--mc-field); }
+.mc-studio .mc-titles-switch { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 .5rem; font-size: .8rem; font-weight: 650; cursor: pointer; }
+.mc-studio .mc-titles-switch input { grid-row: span 2; width: 1.05rem; height: 1.05rem; accent-color: var(--mc-accent); }
+.mc-studio .mc-titles-switch small { color: var(--mc-muted); font-size: .7rem; font-weight: 500; }
+
+.mc-studio .mc-text-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); gap: .35rem; }
+.mc-studio .mc-text-styles button,
+.mc-studio .mc-caption-presets button,
+.mc-studio .mc-transition-choices button {
+    display: grid; justify-items: center; gap: .2rem; padding: .4rem .25rem; border: 1px solid var(--mc-line); border-radius: 8px;
+    background: var(--mc-card); color: var(--mc-ink); font-size: .68rem; font-weight: 600; cursor: pointer; text-align: center;
+}
+.mc-studio .mc-text-styles button > span { font-size: 1.15rem; line-height: 1.2; }
+.mc-studio .mc-text-styles button[data-plate="box"] > span,
+.mc-studio .mc-text-styles button[data-plate="band"] > span { padding: 0 .3rem; border-radius: 3px; background: var(--mc-accent); color: #fff; }
+.mc-studio .mc-text-styles button[data-plate="underline"] > span { border-bottom: 2px solid var(--mc-accent); }
+.mc-studio :is(.mc-text-styles, .mc-caption-presets, .mc-transition-choices, .mc-music-tracks, .mc-pin-grid) [aria-checked="true"] {
+    border-color: var(--mc-accent); box-shadow: 0 0 0 1px var(--mc-accent); background: var(--mc-mint);
+}
+
+.mc-studio .mc-caption-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: .35rem; }
+.mc-studio .mc-caption-sample { position: relative; display: block; width: 3.4rem; height: 2rem; border-radius: 4px; background: linear-gradient(135deg, #8fb9a8, #4d7d6c); }
+.mc-studio .mc-caption-sample i { position: absolute; display: block; background: #0d1512e0; border-radius: 2px; }
+.mc-studio [data-preset="tag"] .mc-caption-sample i { left: 1.1rem; top: .35rem; width: 1.3rem; height: .5rem; }
+.mc-studio [data-preset="lower-third"] .mc-caption-sample i { left: .25rem; bottom: .25rem; width: 1.9rem; height: .5rem; border-left: 2px solid var(--mc-accent); }
+.mc-studio [data-preset="big-number"] .mc-caption-sample i { left: .25rem; bottom: .25rem; width: 1.4rem; height: .9rem; background: #fff; }
+.mc-studio [data-preset="quote"] .mc-caption-sample i { left: .7rem; top: .6rem; width: 2rem; height: .8rem; }
+.mc-studio [data-preset="headline"] .mc-caption-sample i { left: 0; top: .2rem; width: 100%; height: .5rem; background: var(--mc-accent); }
+
+.mc-studio .mc-transition-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
+.mc-studio .mc-transition-sample { position: relative; display: block; width: 3rem; height: 1.7rem; overflow: hidden; border-radius: 4px; background: linear-gradient(135deg, #8fb9a8, #4d7d6c); }
+.mc-studio .mc-transition-sample i { position: absolute; inset: 0; display: block; background: #0d1512; opacity: 0; }
+.mc-studio [data-transition="fade"]:hover .mc-transition-sample i { animation: mc-fade-sample 1.2s ease-in-out infinite; }
+.mc-studio [data-transition="wipe"]:hover .mc-transition-sample i { opacity: 1; animation: mc-wipe-sample 1.2s ease-in-out infinite; }
+@keyframes mc-fade-sample { 50% { opacity: 1; } }
+@keyframes mc-wipe-sample { 0% { clip-path: inset(0 100% 0 0); } 50% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 0 0 100%); } }
+@media (prefers-reduced-motion: reduce) {
+    .mc-studio [data-transition] .mc-transition-sample i { animation: none !important; opacity: .5; }
+}
+
+.mc-studio .mc-logo-thumb { width: 3.2rem; height: 2.2rem; object-fit: contain; border-radius: 6px; background: repeating-conic-gradient(#cfd8d4 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
+.mc-studio .mc-logo-corners { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; }
+.mc-studio .mc-logo-corners [aria-pressed="true"] { border-color: var(--mc-accent); background: var(--mc-mint); }
+
+.mc-studio .mc-music-tracks { display: grid; gap: .35rem; }
+.mc-studio .mc-music-row { display: grid; grid-template-columns: 1fr auto; gap: .3rem; }
+.mc-studio .mc-music-track {
+    display: grid; gap: .1rem; padding: .45rem .6rem; border: 1px solid var(--mc-line); border-radius: 8px;
+    background: var(--mc-card); color: var(--mc-ink); text-align: left; cursor: pointer;
+}
+.mc-studio .mc-music-name { font-size: .8rem; font-weight: 650; }
+.mc-studio .mc-music-mood { color: var(--mc-muted); font-size: .7rem; }
+.mc-studio .mc-music-listen { display: grid; place-items: center; width: 2.4rem; border: 1px solid var(--mc-line); border-radius: 8px; background: var(--mc-card); color: var(--mc-accent); cursor: pointer; }
+
+.mc-studio .mc-pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.3rem, 1fr)); gap: .3rem; }
+.mc-studio .mc-pin-grid button {
+    display: grid; place-items: center; height: 2.3rem; border: 1px solid var(--mc-line); border-radius: 8px;
+    background: var(--mc-card); color: var(--mc-ink); cursor: pointer;
+}

@@ -1,15 +1,16 @@
 import { ArrowLeft, ChevronRight, MapPin, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { areaKm2 } from '@/data/boundaries';
+import { pinLibrary } from '@/data/story-styles';
 import type { CustomPin, Highlight } from '@/types/project';
 import OverlayTimingFields from './OverlayTimingFields';
+import { pinIcons } from './pin-icons';
 import StoryColorField from './StoryColorField';
 import { useSidebarScroll } from './use-sidebar-scroll';
 
 export type HighlightMode = Highlight['source'] | 'pin' | 'idle';
 export type PinDraft = Pick<CustomPin, 'type' | 'label' | 'color'>;
 export const highlightModes = { country: 'Country', province: 'Province', district: 'District', circle: 'Circle', shape: 'Custom shape' } as const;
-const pinTypes: CustomPin['type'][] = ['company', 'project', 'factory', 'port', 'place'];
 const field = 'min-h-9 min-w-0 rounded-md border border-white/15 bg-[#0D1512] px-2 text-sm';
 const action = 'min-h-9 rounded-md border border-white/15 px-2 text-xs font-medium hover:bg-white/10 disabled:opacity-40';
 
@@ -61,11 +62,20 @@ export default function HighlightPanel({
             {mode === 'pin' && (
                 <div className="grid gap-2">
                     <p className="text-xs text-slate-300">Set up the pin, then click the map to place it.</p>
-                    <label className="grid gap-1 text-xs">Pin type
-                        <select className={field} value={pinDraft.type} onChange={(event) => onPinDraft({ ...pinDraft, type: event.target.value as CustomPin['type'] })}>
-                            {pinTypes.map((type) => <option value={type} key={type}>{type.charAt(0).toUpperCase() + type.slice(1)}</option>)}
-                        </select>
-                    </label>
+                    <fieldset className="grid gap-1 text-xs">
+                        <legend className="mb-1">Pin icon</legend>
+                        <div className="mc-pin-grid" role="radiogroup" aria-label="Pin icon">
+                            {pinLibrary.map(({ type, label }) => {
+                                const Icon = pinIcons[type];
+                                return (
+                                    <button key={type} type="button" role="radio" aria-checked={pinDraft.type === type} aria-label={label} title={label}
+                                        onClick={() => onPinDraft({ ...pinDraft, type })}>
+                                        <Icon size={17} aria-hidden="true" style={{ color: pinDraft.type === type ? pinDraft.color : undefined }} />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </fieldset>
                     <label className="grid gap-1 text-xs">Pin label
                         <input className={field} placeholder="Optional label" maxLength={80} value={pinDraft.label} onChange={(event) => onPinDraft({ ...pinDraft, label: event.target.value })} />
                     </label>

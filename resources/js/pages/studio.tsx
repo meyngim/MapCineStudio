@@ -37,6 +37,10 @@ import { useSceneEditing } from '@/hooks/use-scene-editing';
 import { useSceneStrip } from '@/hooks/use-scene-strip';
 import { useEditorPreferences } from '@/stores/editor-preferences';
 import SceneStrip from '@/components/mapcine/studio/SceneStrip';
+import MusicPanel from '@/components/mapcine/studio/MusicPanel';
+import StoryLayer from '@/components/mapcine/studio/StoryLayer';
+import TitlesPanel from '@/components/mapcine/studio/TitlesPanel';
+import { useMusic } from '@/hooks/use-music';
 import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry';
 import { useStoryTools } from '@/hooks/use-story-tools';
 import { useThemeControls } from '@/hooks/use-theme-controls';
@@ -138,6 +142,7 @@ export default function Studio() {
         onStopSelect: setSelectedStopId, onSeek: seekTo, onPause: stopPlayback,
     });
     clearStoryPreview.current = story.clearPreview;
+    const music = useMusic({ time, playing: playing && !exporting, total: timeline.total, narrationPeaks: audio.peaks });
 
     const history = useStudioHistory({
         beforeApply: () => {
@@ -357,6 +362,8 @@ export default function Studio() {
             )}
             {activeTool === 'highlight' && <HighlightPanel {...story.highlightPanel} />}
             {activeTool === 'callout' && <CalloutPanel {...story.calloutPanel} />}
+            {activeTool === 'titles' && <TitlesPanel />}
+            {activeTool === 'music' && <MusicPanel status={music} hasNarration={!!narration} />}
             {activeTool === 'theme' && (
                 <ThemePanel key={selectedTheme.id} selected={selectedTheme} customThemes={themeSettings.customThemes}
                     layers={themeSettings.layers}
@@ -400,6 +407,7 @@ export default function Studio() {
             onThemeChange={selectMapTheme}
             onTerrainError={failTerrain}
             onUserCameraMove={scenes.userMovedCamera}
+            storyLayer={<StoryLayer frame={composition} timeline={timeline} time={time} playing={playing || exporting} logoEditable={activeTool === 'titles' && !playing && !exporting} />}
             story={exporting ? { ...story.canvas, previewId: undefined, draft: [], shape: undefined } : story.canvas}
         />
     );
@@ -512,6 +520,7 @@ export default function Studio() {
                     title={title}
                     narrationFilename={audio.getAudioBlob() ? narration?.filename : undefined}
                     getNarrationBlob={() => audio.getAudioBlob()}
+                    musicDucks={music.ducks}
                     onExportingChange={(running) => {
                         if (running) {
                             camera.current?.stop();

@@ -1,5 +1,6 @@
 import { ArrowLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
-import type { Callout, Destination } from '@/types/project';
+import { captionPresets, entrances } from '@/data/story-styles';
+import type { Callout, Destination, Entrance } from '@/types/project';
 import OverlayTimingFields from './OverlayTimingFields';
 import { useSidebarScroll } from './use-sidebar-scroll';
 
@@ -69,11 +70,34 @@ export default function CalloutPanel({
                         <input className={field} placeholder="Type what to show, for example $2.4B trade" maxLength={140} value={selected.text}
                             onChange={(event) => onChange({ text: event.target.value })} />
                     </label>
-                    <label className="grid gap-1 text-xs font-medium">Style of text
-                        <select className={field} value={selected.kind} onChange={(event) => onChange({ kind: event.target.value as Callout['kind'] })}>
-                            {kinds.map((kind) => <option key={kind} value={kind}>{kind.charAt(0).toUpperCase() + kind.slice(1)}</option>)}
-                        </select>
-                    </label>
+                    <fieldset className="grid gap-1 text-xs font-medium">
+                        <legend className="mb-1">How it looks</legend>
+                        <div className="mc-caption-presets" role="radiogroup" aria-label="How the text looks">
+                            {captionPresets.map(({ id, label, tip }) => (
+                                <button key={id} type="button" role="radio" title={tip} data-preset={id}
+                                    aria-checked={(selected.preset ?? 'tag') === id}
+                                    onClick={() => onChange({ preset: id === 'tag' ? undefined : id })}>
+                                    <span className="mc-caption-sample" aria-hidden="true"><i /></span>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                    </fieldset>
+                    {(selected.preset ?? 'tag') === 'tag' && (
+                        <label className="grid gap-1 text-xs font-medium">Style of text
+                            <select className={field} value={selected.kind} onChange={(event) => onChange({ kind: event.target.value as Callout['kind'] })}>
+                                {kinds.map((kind) => <option key={kind} value={kind}>{kind.charAt(0).toUpperCase() + kind.slice(1)}</option>)}
+                            </select>
+                        </label>
+                    )}
+                    {(selected.preset ?? 'tag') !== 'tag' && (
+                        <label className="grid gap-1 text-xs font-medium">How it appears
+                            <select className={field} value={selected.entrance ?? 'fade'}
+                                onChange={(event) => onChange({ entrance: event.target.value === 'fade' ? undefined : event.target.value as Entrance })}>
+                                {entrances.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                            </select>
+                        </label>
+                    )}
                     <OverlayTimingFields key={selected.id} timing={selected} onChange={onChange} />
                 </div>
             )}

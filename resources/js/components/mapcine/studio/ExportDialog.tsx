@@ -6,6 +6,9 @@ import { videoDimensions } from '@/data/video-frame';
 import type { StudioCameraHandle } from '@/hooks/use-camera-playback';
 import { exportFileName, exportProject, pickRecorderMimeType } from '@/lib/export-recorder';
 import type { ExportFrameRate, ExportQuality, ExportTrip } from '@/lib/export-recorder';
+import type { DuckWindow } from '@/data/music';
+import { loadMusic } from '@/lib/music-render';
+import { useStudioStore } from '@/stores/studio-store';
 
 // Export dialog: the finished project becomes a video file. Our own layout —
 // one option per row, grouped by what it changes — with the length, shape,
@@ -20,6 +23,8 @@ type ExportDialogProps = {
     title: string;
     narrationFilename?: string;
     getNarrationBlob: () => Blob | undefined;
+    // Where the narration speaks, so the music dips there as in the preview.
+    musicDucks?: DuckWindow[];
     onExportingChange: (running: boolean) => void;
     onTimeChange?: (seconds: number) => void;
     onClose: () => void;
@@ -80,7 +85,7 @@ function Toggle({ checked, disabled, onChange, label, hint, badge }: {
 }
 
 export default function ExportDialog({
-    trip, timeline, cameraRef, aspect, composition, title, narrationFilename, getNarrationBlob, onExportingChange, onTimeChange, onClose,
+    trip, timeline, cameraRef, aspect, composition, title, narrationFilename, getNarrationBlob, musicDucks = [], onExportingChange, onTimeChange, onClose,
 }: ExportDialogProps) {
     const [quality, setQuality] = useState<ExportQuality>('1080p');
     const [frameRate, setFrameRate] = useState<ExportFrameRate>(30);
@@ -144,14 +149,20 @@ export default function ExportDialog({
         setProgress(0);
         setStatus('exporting');
         try {
+            // Story elements and music come from the store; the music is
+            // rendered (or read from this browser) before recording starts.
+            const story = useStudioStore.getState().story;
+            const musicBuffer = story?.music ? await loadMusic(story.music.track, total + 2).catch(() => undefined) : undefined;
+            if (story?.music && !musicBuffer) throw new Error('The music could not be prepared. Choose another track or remove the music, then try again.');
             const exported = await exportProject({
                 canvas,
                 camera,
-                trip,
+                trip: { ...trip, story },
                 timeline,
                 composition,
                 dimensions,
                 narrationBlob: getNarrationBlob(),
+                music: story?.music && musicBuffer ? { buffer: musicBuffer, settings: story.music, ducks: musicDucks } : undefined,
                 options: { quality, frameRate, faster, hideWatermark: false },
                 signal: controller.signal,
                 onProgress: (seconds, totalSeconds) => {
