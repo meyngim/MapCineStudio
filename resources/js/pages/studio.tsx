@@ -23,14 +23,14 @@ import { aspectRatios, placeZoom } from '@/data/map';
 import type { SelectionMode } from '@/data/map';
 import { previewRoutes } from '@/data/routes';
 import { isBundledNarration, poipetTemplateId } from '@/data/templates';
-import { builtInThemes, persistThemeSettings } from '@/data/themes';
-import type { CustomThemeDraft, ThemeLayers } from '@/data/themes';
+import type { CustomThemeDraft } from '@/data/themes';
 import { buildTimeline } from '@/data/timeline';
 import { useEditorAppearance } from '@/hooks/use-editor-appearance';
 import { useNarration } from '@/hooks/use-narration';
 import { usePlayback } from '@/hooks/use-playback';
 import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry';
 import { useStoryTools } from '@/hooks/use-story-tools';
+import { useThemeControls } from '@/hooks/use-theme-controls';
 import { useStudioHistory } from '@/hooks/use-studio-history';
 import { draftNarrationDatabases, readGuestDraft, resolveBrowserDraft, startAutosave } from '@/stores/project-autosave';
 import { useStudioStore } from '@/stores/studio-store';
@@ -45,8 +45,6 @@ export default function Studio() {
         keyframes, tripCameraPreset, changeKeyframe, setFlightEasing, applyPreset, applyTripCameraPreset, changeTripDuration, earthZoomOpening, setEarthZoomOpening,
         narration, setNarration, reorderStop, splitBlock, highlights, callouts, flowArrows, customPins,
         themeSettings, setLanguage, hydrate, uploadNarrationAudio,
-        selectMapTheme: storeSelectMapTheme, saveMapTheme: storeSaveMapTheme,
-        deleteMapTheme: storeDeleteMapTheme, changeThemeLayer: storeChangeThemeLayer,
     } = useStudioStore();
     const activeTool = useStudioStore((state) => state.activeTool);
     const setActiveTool = useStudioStore((state) => state.setActiveTool);
@@ -75,13 +73,10 @@ export default function Studio() {
     const [panelsCollapsed, setPanelsCollapsed] = useState(false);
     const [searchRequest, setSearchRequest] = useState(0);
     const [presetPreview, setPresetPreview] = useState(0);
-    const [themeStorageUnavailable, setThemeStorageUnavailable] = useState(false);
-    const [themePreview, setThemePreview] = useState<CustomThemeDraft>();
-    const [terrainError, setTerrainError] = useState(false);
-    const themeOptions = useMemo(() => [...builtInThemes, ...themeSettings.customThemes], [themeSettings.customThemes]);
-    const selectedTheme = themeOptions.find(({ id }) => id === themeSettings.selectedId) ?? builtInThemes[1];
-    const mapTheme = useMemo(() => themePreview ? { ...themePreview, id: selectedTheme.id, name: selectedTheme.name } : selectedTheme,
-        [themePreview, selectedTheme]);
+    const {
+        themeOptions, selectedTheme, mapTheme, storageUnavailable: themeStorageUnavailable, terrainError,
+        setThemePreview, clearThemePreview, selectMapTheme, saveMapTheme, deleteMapTheme, changeThemeLayer, failTerrain,
+    } = useThemeControls(templatePreview);
     const previousStopCount = useRef(0);
     const audio = useNarration(
         (metadata) => setNarration(() => metadata),
@@ -135,7 +130,7 @@ export default function Studio() {
     const history = useStudioHistory({
         beforeApply: () => {
             stopPlayback();
-            setThemePreview(undefined);
+            clearThemePreview();
             story.canvas.onCancel();
             story.clearPreview();
         },
@@ -181,10 +176,6 @@ export default function Studio() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [projectKey]);
 
-    useEffect(() => {
-        if (!templatePreview) setThemeStorageUnavailable(!persistThemeSettings(themeSettings));
-    }, [templatePreview, themeSettings]);
-
     // A fresh studio opens on Add place, not on the Camera panel's disabled
     // controls; clearing or removing the last stop returns there too. An
     // explicit Camera pick with no stops is left alone.
@@ -192,27 +183,6 @@ export default function Studio() {
         if (previousStopCount.current > 0 && destinations.length === 0) setActiveTool('place');
         previousStopCount.current = destinations.length;
     }, [destinations.length]);
-
-    function selectMapTheme(id: string) {
-        if (id === selectedTheme.id) return;
-        setThemePreview(undefined);
-        storeSelectMapTheme(id);
-    }
-
-    function saveMapTheme(draft: CustomThemeDraft, id?: string) {
-        setThemePreview(undefined);
-        storeSaveMapTheme(draft, id);
-    }
-
-    function deleteMapTheme(id: string) {
-        if (selectedTheme.id === id) setThemePreview(undefined);
-        storeDeleteMapTheme(id);
-    }
-
-    function changeThemeLayer(key: keyof ThemeLayers, checked: boolean) {
-        if (key === 'terrain') setTerrainError(false);
-        storeChangeThemeLayer(key, checked);
-    }
 
     const focusPreset = useEffectEvent(() => {
         if (selectedStop && selectedKeyframe) camera.current?.focus(selectedStop, selectedKeyframe, false);
@@ -242,7 +212,7 @@ export default function Studio() {
         setPanelsCollapsed(false);
         if (tool !== 'camera') camera.current?.stop();
         if (tool !== activeTool) story.closeTool();
-        if (tool !== 'theme') setThemePreview(undefined);
+        if (tool !== 'theme') clearThemePreview();
         setActiveTool(tool);
         if (tool === 'place') {
             setMode('Pin');
@@ -253,7 +223,7 @@ export default function Studio() {
     function backToItinerary() {
         camera.current?.stop();
         setSelectedRouteId(undefined);
-        setThemePreview(undefined);
+        clearThemePreview();
         story.closeTool();
         setMode('Pin');
         setSearchRequest(0);
@@ -264,7 +234,7 @@ export default function Studio() {
         setPanelsCollapsed(false);
         camera.current?.stop();
         if (activeTool !== 'route') story.closeTool();
-        setThemePreview(undefined);
+        clearThemePreview();
         setSelectedRouteId(id);
         setActiveTool('route');
     }
@@ -281,7 +251,7 @@ export default function Studio() {
 
     function selectTimelineBlock(lane: TimelineSelection['lane'], id: string) {
         setPanelsCollapsed(false);
-        setThemePreview(undefined);
+        clearThemePreview();
         if (lane === 'route') {
             selectRoute(id);
             return;
@@ -458,10 +428,7 @@ export default function Studio() {
             themeLayers={themeSettings.layers}
             labelLanguage={themeSettings.language}
             onThemeChange={selectMapTheme}
-            onTerrainError={() => {
-                changeThemeLayer('terrain', false);
-                setTerrainError(true);
-            }}
+            onTerrainError={failTerrain}
             story={exporting ? { ...story.canvas, previewId: undefined, draft: [], shape: undefined } : story.canvas}
         />
     );
