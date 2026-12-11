@@ -1,8 +1,8 @@
 import { Flag, ListTree, Scissors, Upload, Video } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import type { PointerEvent, ReactNode } from 'react';
 import { holdMotions } from '@/data/hold-motion';
-import { nearestMarker, trimBlock } from '@/data/timeline';
+import { nearestMarker, sceneEdges, snapTo, trimBlock } from '@/data/timeline';
 import type { Timeline } from '@/data/timeline';
 import type { TripCameraStyle } from '@/data/trip-pacing';
 import { narrationAccept, narrationLimitMB } from '@/hooks/use-narration';
@@ -35,6 +35,8 @@ type StudioTimelineProps = {
     onTrim: (lane: TripLane, id: string, duration: number) => void;
     onSplit: (lane: TripLane, id: string) => void;
     onStoryTiming: (lane: StoryLane, id: string, timing: OverlayTiming) => void;
+    // The scene storyboard shown while the track timeline is closed (V3).
+    strip?: ReactNode;
 };
 
 const rulerHeight = 27;
@@ -55,7 +57,7 @@ function stackBlocks(blocks: EditorBlock[], minimumLength: number) {
 }
 
 export default function StudioTimeline({
-    timeline, tripCameraStyle, tracksExpanded, onToggleTracks, time, playing, selection, narration, audio, onSelect, onPlay, onPause, onSeek, onReorder, onTrim, onSplit, onStoryTiming,
+    timeline, tripCameraStyle, tracksExpanded, onToggleTracks, time, playing, selection, narration, audio, onSelect, onPlay, onPause, onSeek, onReorder, onTrim, onSplit, onStoryTiming, strip,
 }: StudioTimelineProps) {
     const { stops, total } = timeline;
     const cameraStyleBadge = tripCameraStyle && <span className="mc-timeline-camera-style">
@@ -93,11 +95,23 @@ export default function StudioTimeline({
     const [weights, setWeights] = useState<number[]>();
     const laneDrag = useRef<{ id: number; y: number; extras: number[] } | null>(null);
     const [fitProject, setFitProject] = useState(true);
+    // Pixels per second when zoomed (not fitted). Zoom in and out step by 1.5×.
+    const [zoomScale, setZoomScale] = useState<number>();
     const fit = fitProject;
     const trailingSpace = fit ? 44 : 40;
-    const scale = fit && trackWidth
-        ? Math.max(0.001, (trackWidth - 96 - trailingSpace) / span)
-        : Math.min(100, 36_000 / span);
+    const fittedScale = trackWidth ? Math.max(0.001, (trackWidth - 96 - 44) / span) : Math.min(100, 36_000 / span);
+    const scale = fit ? fittedScale : (zoomScale ?? Math.min(100, 36_000 / span));
+    const maxZoom = 240;
+
+    function zoom(factor: number) {
+        const next = Math.max(fittedScale, Math.min(maxZoom, scale * factor));
+        if (next <= fittedScale + 1e-6) {
+            fitTimeline();
+            return;
+        }
+        setZoomScale(next);
+        setFitProject(false);
+    }
 
     useEffect(() => {
         const element = tracks.current;
@@ -150,6 +164,7 @@ export default function StudioTimeline({
     function fitTimeline() {
         if (tracks.current) tracks.current.scrollLeft = 0;
         setFitProject(true);
+        setZoomScale(undefined);
         setWeights(undefined);
     }
 
@@ -224,6 +239,16 @@ export default function StudioTimeline({
         };
     }
 
+    // Overlay edges snap to narration markers first, then to scene edges
+    // (scene start, arrival, scene end) within about 8 pixels.
+    const edges = sceneEdges(timeline);
+    function snapped(value: number, minimum = 0, maximum = Infinity) {
+        const marker = nearestMarker(value, markers, minimum, maximum)?.time;
+        if (marker !== undefined) return marker;
+        const edge = snapTo(value, edges, 8 / scale);
+        return edge !== undefined && edge >= minimum && edge <= maximum ? edge : undefined;
+    }
+
     function storyEditor(lane: StoryLane) {
         const rounded = (time: number) => Math.round(time * 100) / 100;
         return {
@@ -231,17 +256,17 @@ export default function StudioTimeline({
             selectedId: selection?.lane === lane ? selection.id : undefined,
             onSelect: (id: string) => onSelect(lane, id),
             onMove(block: EditorBlock, start: number) {
-                const snap = nearestMarker(start, markers);
-                const next = snap?.time ?? rounded(Math.max(0, start));
-                onStoryTiming(lane, block.id, { startSeconds: next, endSeconds: next + (block.end - block.start) });
+                const length = block.end - block.start;
+                const startSnap = snapped(start);
+                const endSnap = snapped(start + length);
+                const next = startSnap ?? (endSnap !== undefined ? endSnap - length : rounded(Math.max(0, start)));
+                onStoryTiming(lane, block.id, { startSeconds: Math.max(0, next), endSeconds: Math.max(0, next) + length });
             },
             onTrim(block: EditorBlock, end: number) {
-                const snap = nearestMarker(end, markers, block.start);
-                onStoryTiming(lane, block.id, { startSeconds: block.start, endSeconds: snap?.time ?? Math.max(block.start, rounded(end)) });
+                onStoryTiming(lane, block.id, { startSeconds: block.start, endSeconds: snapped(end, block.start) ?? Math.max(block.start, rounded(end)) });
             },
             onTrimStart(block: EditorBlock, start: number) {
-                const snap = nearestMarker(start, markers, 0, block.end);
-                onStoryTiming(lane, block.id, { startSeconds: snap?.time ?? Math.max(0, Math.min(block.end, rounded(start))), endSeconds: block.end });
+                onStoryTiming(lane, block.id, { startSeconds: snapped(start, 0, block.end) ?? Math.max(0, Math.min(block.end, rounded(start))), endSeconds: block.end });
             },
         };
     }
@@ -264,9 +289,10 @@ export default function StudioTimeline({
                     onChange={(event) => onSeek(Number(event.target.value))}
                     className="min-w-14 flex-1 accent-teal-300 focus-visible:outline-2 focus-visible:outline-teal-300" />
                 <button type="button" aria-expanded={tracksExpanded} aria-controls="studio-preview-tracks"
-                    onClick={onToggleTracks}
+                    onClick={onToggleTracks} data-testid="advanced-timeline-toggle"
+                    title={tracksExpanded ? 'Back to the scene storyboard' : 'Open the track timeline: camera, route, highlight, text, and narration lanes'}
                     className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/15 px-2.5 text-xs font-semibold text-teal-100 hover:bg-white/10">
-                    <ListTree size={15} aria-hidden="true" /> Timeline
+                    <ListTree size={15} aria-hidden="true" /> {tracksExpanded ? 'Storyboard' : 'Advanced timeline'}
                 </button>
                 {tracksExpanded && (
                     <div className="mc-timeline-view-controls" role="group" aria-label="Timeline view">
@@ -276,10 +302,13 @@ export default function StudioTimeline({
                             className="mc-fit-timeline">
                             Fit
                         </button>
-                        <button type="button" aria-pressed={!fitProject} aria-controls="studio-preview-tracks"
-                            title="Zoom in horizontally for precise edits"
-                            onClick={() => setFitProject(false)}>
-                            Detail
+                        <button type="button" aria-controls="studio-preview-tracks" aria-label="Zoom timeline out"
+                            title="Zoom out" disabled={fit} onClick={() => zoom(1 / 1.5)}>
+                            −
+                        </button>
+                        <button type="button" aria-controls="studio-preview-tracks" aria-label="Zoom timeline in"
+                            title="Zoom in for precise edits" disabled={scale >= maxZoom} onClick={() => zoom(1.5)}>
+                            +
                         </button>
                     </div>
                 )}
@@ -296,7 +325,7 @@ export default function StudioTimeline({
                     </button>
                 )}
             </PlayBar>
-            {!tracksExpanded && cameraStyleBadge && <div className="mc-timeline-camera-summary">{cameraStyleBadge}</div>}
+            {!tracksExpanded && strip}
             {tracksExpanded && (
                 <div className="mc-timeline-heading">
                     <div className="mc-timeline-title"><h2>Timeline</h2>{cameraStyleBadge}</div>

@@ -28,8 +28,8 @@ test('moving the map and pressing Update scene changes only that scene', async (
     page.on('pageerror', (error) => errors.push(error.message));
     await openScenesWithTwoPlaces(page);
 
-    await page.getByRole('button', { name: /^Scene 2:/ }).click();
-    await expect(page.getByRole('button', { name: /^Scene 2:/ })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('scenes-panel').getByRole('button', { name: /^Scene 2:/ }).click();
+    await expect(page.getByTestId('scenes-panel').getByRole('button', { name: /^Scene 2:/ })).toHaveAttribute('aria-pressed', 'true');
     await expect(card(page, 0)).toHaveAttribute('data-angle', '0');
     await expect(card(page, 1)).toHaveAttribute('data-angle', '0');
     // Let the fly to the scene finish before moving the map by hand.
@@ -58,7 +58,7 @@ test('moving the map and pressing Update scene changes only that scene', async (
 
 test('Go back leaves the scene as it was, and the pad tilts the map', async ({ page }) => {
     await openScenesWithTwoPlaces(page);
-    await page.getByRole('button', { name: /^Scene 1:/ }).click();
+    await page.getByTestId('scenes-panel').getByRole('button', { name: /^Scene 1:/ }).click();
     await page.waitForTimeout(1200);
 
     const pad = page.getByTestId('camera-pad');

@@ -61,13 +61,15 @@ export function useSceneEditing({ timeline, camera, active, playing, selectedId,
         capture(id, sceneView(destination, keyframe));
     }
 
+    // A scene added in the same click (a fresh duplicate) is not in this
+    // render's timeline yet; it is still selected and shown from the store.
     function selectScene(id: string) {
+        if (!useStudioStore.getState().destinations.some((stop) => stop.id === id)) return;
         const stop = timeline.stops.find(({ destination }) => destination.id === id);
-        if (!stop) return;
         camera.current?.stop();
         onSelectId(id);
         setMovedFrom(undefined);
-        updateTime(stop.hold.start, false, true);
+        if (stop) updateTime(stop.hold.start, false, true);
         flyTo(id);
     }
 

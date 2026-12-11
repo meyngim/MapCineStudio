@@ -1,0 +1,70 @@
+/* V3 scene storyboard: the default bottom bar. Cards are as wide as their
+   scene is long (within limits), with "+" buttons in the gaps. */
+.mc-studio .mc-strip-wrap { overflow-x: auto; padding: .55rem .75rem .7rem; scrollbar-width: thin; }
+.mc-studio .mc-strip { display: flex; align-items: stretch; gap: 0; width: max-content; min-width: 100%; margin: 0; padding: 0; list-style: none; }
+.mc-studio .mc-strip-gap { display: flex; align-items: center; padding: 0 .2rem; }
+.mc-studio .mc-strip-add {
+    display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%;
+    border: 1px dashed var(--mc-divider-mark); background: var(--mc-card); color: var(--mc-accent); cursor: pointer; opacity: .75;
+}
+.mc-studio .mc-strip-add:hover:enabled, .mc-studio .mc-strip-add:focus-visible { opacity: 1; background: var(--mc-mint); border-style: solid; }
+.mc-studio .mc-strip-add:disabled { opacity: .35; cursor: default; }
+
+.mc-studio .mc-strip-card {
+    position: relative; display: grid; flex: none; min-height: 4.1rem; border: 1px solid var(--mc-line); border-radius: 11px;
+    background: var(--mc-card); color: var(--mc-ink); overflow: visible;
+}
+.mc-studio .mc-strip-card[data-selected="true"] { border-color: var(--mc-accent); box-shadow: 0 0 0 1px var(--mc-accent); }
+.mc-studio .mc-strip-card[data-current="true"] { background: color-mix(in srgb, var(--mc-mint) 55%, var(--mc-card)); }
+.mc-studio .mc-strip-card[data-drop-before="true"]::before {
+    content: ""; position: absolute; left: -.55rem; top: .2rem; bottom: .2rem; width: 3px; border-radius: 3px; background: var(--mc-accent);
+}
+.mc-studio .mc-strip-main {
+    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-content: center;
+    gap: .1rem .45rem; padding: .45rem 1.2rem .45rem .55rem; overflow: hidden; border: 0; border-radius: 10px;
+    background: none; color: inherit; text-align: left; cursor: grab; touch-action: pan-x; user-select: none;
+}
+.mc-studio .mc-strip-main:active { cursor: grabbing; }
+.mc-studio .mc-strip-main:disabled { cursor: default; }
+.mc-studio .mc-strip-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--mc-accent); }
+.mc-studio .mc-strip-number {
+    grid-row: span 2; display: grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%;
+    background: var(--mc-action); color: #fff; font-size: .72rem; font-weight: 700;
+}
+.mc-studio .mc-strip-name { overflow: hidden; font-size: .8rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.mc-studio .mc-strip-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; color: var(--mc-muted); font-size: .7rem; }
+.mc-studio .mc-strip-chip {
+    display: inline-flex; align-items: center; gap: .15rem; padding: 0 .3rem; border-radius: 99px;
+    background: var(--mc-field); border: 1px solid var(--mc-line); color: var(--mc-ink); font-size: .65rem;
+}
+.mc-studio .mc-strip-resize {
+    position: absolute; top: .35rem; bottom: .35rem; right: .15rem; width: .7rem; border-radius: 4px; cursor: ew-resize; touch-action: none;
+    background: repeating-linear-gradient(90deg, var(--mc-divider-mark) 0 2px, transparent 2px 4px) center / 6px 1.1rem no-repeat;
+    opacity: .55;
+}
+.mc-studio .mc-strip-resize:hover, .mc-studio .mc-strip-resize:focus-visible { opacity: 1; background-color: var(--mc-mint); }
+.mc-studio .mc-strip-tools {
+    position: absolute; right: .3rem; top: -1.05rem; display: flex; gap: .15rem; padding: .12rem; border: 1px solid var(--mc-line);
+    border-radius: 8px; background: var(--mc-card); box-shadow: 0 4px 12px #0a1f1a24; z-index: 2;
+}
+.mc-studio .mc-strip-tools button {
+    display: grid; place-items: center; width: 1.6rem; height: 1.5rem; border: 0; border-radius: 6px; background: none; color: var(--mc-ink); cursor: pointer;
+}
+.mc-studio .mc-strip-tools button:hover:enabled { background: var(--mc-mint); }
+.mc-studio .mc-strip-tools button:disabled { opacity: .35; cursor: default; }
+.mc-studio .mc-strip[data-dragging="true"] .mc-strip-card:not([data-drop-before="true"]) { opacity: .85; }
+.mc-studio .mc-strip-empty { padding: .7rem .75rem .8rem; }
+.mc-studio .mc-strip-add-first {
+    display: inline-flex; align-items: center; gap: .35rem; min-height: 2.4rem; padding: 0 .9rem; border-radius: 10px;
+    border: 1px dashed var(--mc-divider-mark); background: var(--mc-card); color: var(--mc-accent); font-weight: 650; cursor: pointer;
+}
+@media (max-width: 680px) {
+    .mc-studio .mc-strip-wrap { padding-inline: .45rem; }
+    .mc-studio .mc-strip-card { min-height: 3.8rem; }
+}
+@media (pointer: coarse) {
+    .mc-studio .mc-strip-add { width: 2.2rem; height: 2.2rem; }
+    .mc-studio .mc-strip-resize { width: 1.1rem; opacity: .8; }
+    .mc-studio .mc-strip-tools button { width: 2.2rem; height: 2rem; }
+    .mc-studio .mc-strip-tools { top: -1.45rem; }
+}

@@ -34,6 +34,9 @@ import { useNarration } from '@/hooks/use-narration';
 import { usePlayback } from '@/hooks/use-playback';
 import { useProjectLoader, useStudioRoute } from '@/hooks/use-project-loader';
 import { useSceneEditing } from '@/hooks/use-scene-editing';
+import { useSceneStrip } from '@/hooks/use-scene-strip';
+import { useEditorPreferences } from '@/stores/editor-preferences';
+import SceneStrip from '@/components/mapcine/studio/SceneStrip';
 import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry';
 import { useStoryTools } from '@/hooks/use-story-tools';
 import { useThemeControls } from '@/hooks/use-theme-controls';
@@ -62,7 +65,9 @@ export default function Studio() {
     const hydrated = useStudioStore((state) => state.hydrated);
     const title = useStudioStore((state) => state.title);
     const { user, templatePreview, previousDraft, localOnly, draftSlot } = useStudioRoute();
-    const [tracksExpanded, setTracksExpanded] = useState(templatePreview);
+    // The scene storyboard is the default; the track timeline opens for template
+    // previews and for people who turned on Advanced settings.
+    const [tracksExpanded, setTracksExpanded] = useState(() => templatePreview || useEditorPreferences.getState().advanced);
     const { appearance, toggleAppearance } = useEditorAppearance();
     const [mode, setMode] = useState<SelectionMode>('Pin');
     const [aspect, setAspect] = useState(aspectRatios[0]);
@@ -119,6 +124,9 @@ export default function Studio() {
         timeline, camera, active: activeTool === 'camera', playing, selectedId: selectedStop?.id, onSelectId: setSelectedStopId,
         updateTime, playRange,
         onShotStyle: (style) => (style.kind === 'trip' ? selectTripPreset(style.id) : selectPreset(style.id)),
+    });
+    const sceneStrip = useSceneStrip({
+        activeTool, stopPlayback, onSearch: requestSearch, onOpenScene: (id) => selectTimelineBlock('camera', id),
     });
     const selectedRoute = activeTool === 'route' ? routes.find(({ id }) => id === selectedRouteId) : undefined;
     const routePreview = useMemo(
@@ -253,7 +261,9 @@ export default function Studio() {
         destinationActions.add({ lng, lat, name, zoom: placeZoom[place.properties.type ?? ''] ?? 14 });
         const next = useStudioStore.getState();
         const added = next.destinations.length > destinations.length && next.destinations.at(-1);
-        if (added) camera.current?.focus(added, next.keyframes[added.id], true);
+        if (!added) return;
+        camera.current?.focus(added, next.keyframes[added.id], true);
+        sceneStrip.placeAdded(added.id);
     }
 
     // The start screen owns the search box while the project is empty, so the
@@ -288,7 +298,9 @@ export default function Studio() {
                     key={searchRequest}
                     autoFocus={searchRequest > 0}
                     quickAdd
-                    placeholder={destinations.length ? 'Add another stop' : 'Find a place or coordinates'}
+                    placeholder={sceneStrip.insertAt !== undefined
+                        ? (sceneStrip.insertAt === 0 ? 'Add a place at the start' : `Add a place after scene ${sceneStrip.insertAt}`)
+                        : destinations.length ? 'Add another place' : 'Find a place or coordinates'}
                     disabled={false}
                     getCenter={() => undefined}
                     onSelect={() => {}}
@@ -454,6 +466,7 @@ export default function Studio() {
                 else changeKeyframe(id, { holdSeconds: duration });
             }}
             onSplit={splitSelected}
+            strip={<SceneStrip timeline={timeline} time={time} playing={playing} selectedId={selectedStopId} {...sceneStrip.strip} />}
         />
     );
 

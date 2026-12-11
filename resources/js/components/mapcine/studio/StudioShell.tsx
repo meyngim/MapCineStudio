@@ -7,6 +7,7 @@ import './studio.css';
 import './studio-sidebar.css';
 import './studio-start.css';
 import './studio-scenes.css';
+import './studio-storyboard.css';
 
 const panelTitles: Record<StudioToolId, string> = {
     place: 'Places', camera: 'Scenes', route: 'Travel between places',
