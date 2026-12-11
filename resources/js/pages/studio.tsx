@@ -1,5 +1,5 @@
 import { Head, usePage } from '@inertiajs/react';
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import CalloutPanel from '@/components/mapcine/studio/CalloutPanel';
 import CameraPanel from '@/components/mapcine/studio/CameraPanel';
 import DestinationsPanel from '@/components/mapcine/studio/DestinationsPanel';
@@ -14,7 +14,6 @@ import StudioTimeline from '@/components/mapcine/studio/StudioTimeline';
 import type { TimelineSelection } from '@/components/mapcine/studio/StudioTimeline';
 import type { StudioToolId } from '@/components/mapcine/studio/StudioToolbar';
 import StudioTopBar from '@/components/mapcine/studio/StudioTopBar';
-import type { EditorAppearance } from '@/components/mapcine/studio/StudioTopBar';
 import ThemePanel from '@/components/mapcine/studio/ThemePanel';
 import type { CameraPresetId } from '@/data/camera-presets';
 import { compositionSize } from '@/data/video-frame';
@@ -26,9 +25,10 @@ import { previewRoutes } from '@/data/routes';
 import { isBundledNarration, poipetTemplateId } from '@/data/templates';
 import { builtInThemes, persistThemeSettings } from '@/data/themes';
 import type { CustomThemeDraft, ThemeLayers } from '@/data/themes';
-import { buildTimeline, cameraAtTime } from '@/data/timeline';
-import type { StudioCameraHandle } from '@/hooks/use-camera-playback';
+import { buildTimeline } from '@/data/timeline';
+import { useEditorAppearance } from '@/hooks/use-editor-appearance';
 import { useNarration } from '@/hooks/use-narration';
+import { usePlayback } from '@/hooks/use-playback';
 import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry';
 import { useStoryTools } from '@/hooks/use-story-tools';
 import { useStudioHistory } from '@/hooks/use-studio-history';
@@ -36,11 +36,9 @@ import { draftNarrationDatabases, readGuestDraft, resolveBrowserDraft, startAuto
 import { useStudioStore } from '@/stores/studio-store';
 import type { CameraEasing, HoldMotion, KeyframeChanges } from '@/types/project';
 
-const editorAppearanceKey = 'mapcine.studio.appearance.v1';
-
 export default function Studio() {
-    // The trip, theme, and project state live in the Zustand store. The page
-    // keeps only playback state (playing, time) and transient UI state
+    // The trip, theme, and project state live in the Zustand store. Playback
+    // lives in hooks/use-playback.ts. The page keeps transient UI state
     // (tool previews, errors) as local React state.
     const {
         destinations, routes, destinationActions, changeRoute,
@@ -68,7 +66,7 @@ export default function Studio() {
     const [draftSlot] = useState(() => resolveBrowserDraft(previousDraft));
     const [browserDraftLinks, setBrowserDraftLinks] = useState({ local: false, previous: false });
     const [tracksExpanded, setTracksExpanded] = useState(templatePreview);
-    const [appearance, setAppearance] = useState<EditorAppearance>('light');
+    const { appearance, toggleAppearance } = useEditorAppearance();
     const [mode, setMode] = useState<SelectionMode>('Pin');
     const [aspect, setAspect] = useState(aspectRatios[0]);
     const [exporting, setExporting] = useState(false);
@@ -77,20 +75,14 @@ export default function Studio() {
     const [panelsCollapsed, setPanelsCollapsed] = useState(false);
     const [searchRequest, setSearchRequest] = useState(0);
     const [presetPreview, setPresetPreview] = useState(0);
-    const [playing, setPlaying] = useState(false);
-    const [playbackError, setPlaybackError] = useState(false);
-    const [time, setTime] = useState(0);
     const [themeStorageUnavailable, setThemeStorageUnavailable] = useState(false);
     const [themePreview, setThemePreview] = useState<CustomThemeDraft>();
-    const [historyFrameVersion, setHistoryFrameVersion] = useState(0);
     const [terrainError, setTerrainError] = useState(false);
     const themeOptions = useMemo(() => [...builtInThemes, ...themeSettings.customThemes], [themeSettings.customThemes]);
     const selectedTheme = themeOptions.find(({ id }) => id === themeSettings.selectedId) ?? builtInThemes[1];
     const mapTheme = useMemo(() => themePreview ? { ...themePreview, id: selectedTheme.id, name: selectedTheme.name } : selectedTheme,
         [themePreview, selectedTheme]);
-    const currentTime = useRef(0);
     const previousStopCount = useRef(0);
-    const camera = useRef<StudioCameraHandle>(null);
     const audio = useNarration(
         (metadata) => setNarration(() => metadata),
         (file) => { void uploadNarrationAudio(file); },
@@ -111,10 +103,13 @@ export default function Studio() {
     const timeline = useMemo(() => buildTimeline(trip, composition), [trip, composition]);
     const tripCameraStyle = useMemo(() => describeTripCameraStyle(tripCameraPreset, destinations, keyframes), [tripCameraPreset, destinations, keyframes]);
     const pacingBounds = useMemo(() => durationBounds({ ...trip, narration }), [trip, narration]);
-    const playbackSignature = useMemo(
-        () => JSON.stringify(timeline.cameraBlocks),
-        [timeline],
-    );
+    // Playback must clear story previews when the playhead jumps, but the story
+    // hook needs playback's time. The ref breaks that cycle.
+    const clearStoryPreview = useRef<() => void>(() => undefined);
+    const {
+        camera, currentTime, time, playing, playbackError, seekTo, updateTime, playRange, playTrip,
+        stop: stopPlayback, togglePlayback, sampleAt, setExportTime, resetToStart, requestFrameRefresh,
+    } = usePlayback({ trip, timeline, audio, onTimeJump: () => clearStoryPreview.current() });
     const selectedStop = destinations.find(({ id }) => id === selectedStopId) ?? destinations[0];
     const motionStop = timeline.stops.find(({ destination }) => destination.id === selectedStop?.id);
     const selectedKeyframe = motionStop?.keyframe;
@@ -133,36 +128,19 @@ export default function Studio() {
     );
     const story = useStoryTools({
         timeline, tool: activeTool, time, playing, stopId: selectedStop?.id, selectedRoute,
-        onStopSelect: setSelectedStopId, onSeek: seekTo, onPause: () => camera.current?.stop(),
+        onStopSelect: setSelectedStopId, onSeek: seekTo, onPause: stopPlayback,
     });
+    clearStoryPreview.current = story.clearPreview;
 
     const history = useStudioHistory({
         beforeApply: () => {
-            camera.current?.stop();
+            stopPlayback();
             setThemePreview(undefined);
             story.canvas.onCancel();
             story.clearPreview();
         },
-        afterApply: () => setHistoryFrameVersion((version) => version + 1),
+        afterApply: requestFrameRefresh,
     });
-
-    useEffect(() => {
-        try {
-            setAppearance(window.localStorage.getItem(editorAppearanceKey) === 'dark' ? 'dark' : 'light');
-        } catch { /* The editor still supports a session-only choice. */ }
-        const onStorage = (event: StorageEvent) => {
-            if (event.key === editorAppearanceKey || event.key === null) setAppearance(event.newValue === 'dark' ? 'dark' : 'light');
-        };
-        window.addEventListener('storage', onStorage);
-        return () => window.removeEventListener('storage', onStorage);
-    }, []);
-
-    function toggleAppearance() {
-        const next = appearance === 'light' ? 'dark' : 'light';
-        setAppearance(next);
-        try { window.localStorage.setItem(editorAppearanceKey, next); }
-        catch { /* Keep the preference for this session when storage is unavailable. */ }
-    }
 
     // Load the saved project (cloud for signed-in users, browser draft for
     // guests) and start the debounced guest autosave.
@@ -235,31 +213,6 @@ export default function Studio() {
         if (key === 'terrain') setTerrainError(false);
         storeChangeThemeLayer(key, checked);
     }
-
-    function updateTime(seconds: number, running: boolean, seek = false) {
-        currentTime.current = seconds;
-        setTime(seconds);
-        story.clearPreview();
-        audio.sync(seconds, running, seek);
-    }
-
-    function seekTo(seconds: number) {
-        camera.current?.stop();
-        const next = Math.max(0, Math.min(timeline.total, seconds));
-        updateTime(next, false, true);
-        const frame = cameraAtTime(trip, next, timeline);
-        if (frame) camera.current?.seek(frame);
-    }
-
-    const timingChanged = useEffectEvent(() => {
-        camera.current?.stop();
-        if (currentTime.current > timeline.total) seekTo(timeline.total);
-    });
-    // Stop or retime the running transport before a timeline edit is painted.
-    useLayoutEffect(() => timingChanged(), [playbackSignature, timeline.total]);
-
-    const refreshHistoryFrame = useEffectEvent(() => seekTo(currentTime.current));
-    useLayoutEffect(() => { if (historyFrameVersion) refreshHistoryFrame(); }, [historyFrameVersion]);
 
     const focusPreset = useEffectEvent(() => {
         if (selectedStop && selectedKeyframe) camera.current?.focus(selectedStop, selectedKeyframe, false);
@@ -352,9 +305,7 @@ export default function Studio() {
     }
 
     function showMotionSample(span: { start: number; end: number }, fraction: number) {
-        camera.current?.stop();
-        currentTime.current = span.start + (span.end - span.start) * fraction;
-        setHistoryFrameVersion((version) => version + 1);
+        sampleAt(span, fraction);
     }
 
     function changeEasing(easing: CameraEasing, all: boolean) {
@@ -382,48 +333,23 @@ export default function Studio() {
     }
 
     function selectTripPreset(id: TripCameraPresetId) {
-        camera.current?.stop();
+        stopPlayback();
         applyTripCameraPreset(id);
-        currentTime.current = 0;
-        setTime(0);
-        audio.sync(0, false, true);
+        resetToStart();
         setPresetPreview((request) => request + 1);
     }
 
     function setTotalDuration(seconds: number) {
-        camera.current?.stop();
+        stopPlayback();
         changeTripDuration(seconds);
-        setHistoryFrameVersion((version) => version + 1);
+        requestFrameRefresh();
     }
 
     function changeAspect(next: typeof aspect) {
         if (next === aspect) return;
-        camera.current?.stop();
+        stopPlayback();
         setAspect(next);
-        if (currentTime.current > 0 || playing) setHistoryFrameVersion((version) => version + 1);
-    }
-
-    function playTrip() {
-        playRange(currentTime.current < timeline.total ? currentTime.current : 0, timeline.total);
-    }
-
-    function playRange(start: number, end: number) {
-        if (!camera.current || playing || end <= start) return;
-
-        setPlaybackError(false);
-        setPlaying(true);
-        camera.current.play({
-            trip,
-            timeline,
-            from: start,
-            to: end,
-            onTime: (seconds) => updateTime(seconds, seconds < end),
-            onFinish: (failed) => {
-                audio.sync(currentTime.current, false, true);
-                setPlaying(false);
-                setPlaybackError(failed);
-            },
-        });
+        if (currentTime.current > 0 || playing) requestFrameRefresh();
     }
 
     // Header Preview is the same transport as the timeline: pause while it
@@ -431,15 +357,7 @@ export default function Studio() {
     // end) when it does not, and open the place search when there is
     // nothing to play yet.
     function togglePreview() {
-        if (playing) {
-            camera.current?.stop();
-            return;
-        }
-        if (timeline.total <= 0) {
-            requestSearch();
-            return;
-        }
-        playTrip();
+        if (!togglePlayback()) requestSearch();
     }
 
     let selection: TimelineSelection | undefined;
@@ -624,7 +542,7 @@ export default function Studio() {
                         }
                         setExporting(running);
                     }}
-                    onTimeChange={(seconds) => { currentTime.current = seconds; setTime(seconds); }}
+                    onTimeChange={setExportTime}
                     onClose={() => setExportOpen(false)}
                 />
             ) : null}
