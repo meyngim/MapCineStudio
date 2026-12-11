@@ -7,6 +7,8 @@ import { isBundledNarration, templates } from '@/data/templates';
 import { defaultThemeSettings, readThemeSettings } from '@/data/themes';
 import type { CustomThemeDraft, LabelLanguage, ThemeLayers, ThemeSettings } from '@/data/themes';
 import { buildTimeline, cameraAtTime } from '@/data/timeline';
+import { getTripCameraPreset, retimeCameraTrip } from '@/data/trip-pacing';
+import type { TripCameraPresetId } from '@/data/trip-pacing';
 import type { StudioToolId } from '@/components/mapcine/studio/StudioToolbar';
 import type { Callout, CameraKeyframe, CustomPin, Destination, DestinationActions, DestinationDraft, FlowArrow, Highlight, KeyframeChanges, NarrationMetadata, RouteChanges, RouteSegment } from '@/types/project';
 import { collectProjectData, emptyProjectData, parseProjectData } from './project-data';
@@ -35,6 +37,7 @@ export interface StudioStore {
     destinations: Destination[];
     routes: RouteSegment[];
     keyframes: Record<string, CameraKeyframe>;
+    tripCameraPreset?: TripCameraPresetId;
     earthZoomOpening: boolean;
     highlights: Highlight[];
     callouts: Callout[];
@@ -47,7 +50,10 @@ export interface StudioStore {
     splitBlock: (kind: 'camera' | 'route', id: string, time: number) => string | undefined;
     changeRoute: (id: string, changes: RouteChanges) => void;
     changeKeyframe: (id: string, changes: KeyframeChanges) => void;
+    setFlightEasing: (ids: string[], easing: CameraKeyframe['easing']) => void;
     applyPreset: (id: CameraPresetId) => void;
+    applyTripCameraPreset: (id: TripCameraPresetId) => void;
+    changeTripDuration: (seconds: number) => void;
     setEarthZoomOpening: (value: boolean) => void;
     setNarration: (update: (current: NarrationMetadata | undefined) => NarrationMetadata | undefined) => void;
     addCallout: (destinationId: string) => string | undefined;
@@ -148,6 +154,7 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
             ]));
             return {
                 destinations, keyframes, routes: connectDestinations(destinations, state.routes),
+                tripCameraPreset: destinations.length ? state.tripCameraPreset : undefined,
                 callouts: state.callouts.filter(({ destinationId }) => keyframes[destinationId]),
                 flowArrows: state.flowArrows.filter(({ fromId, toId }) => keyframes[fromId] && keyframes[toId]),
             };
@@ -293,7 +300,7 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
             // Keeps the title, theme, narration, highlights, and custom pins;
             // drops the destinations, routes, keyframes, callouts, and arrows.
             editProject({
-                destinations: [], routes: [], keyframes: {}, earthZoomOpening: false,
+                destinations: [], routes: [], keyframes: {}, tripCameraPreset: undefined, earthZoomOpening: false,
                 callouts: [], flowArrows: [],
             });
         },
@@ -308,6 +315,7 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
             destinations: data.destinations,
             routes: data.routes,
             keyframes: data.keyframes,
+            tripCameraPreset: data.tripCameraPreset,
             earthZoomOpening: data.earthZoomOpening,
             highlights: data.highlights,
             callouts: data.callouts,
@@ -390,20 +398,45 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
         },
         changeKeyframe(id, changes) {
             const fields = Object.keys(changes).sort();
-            const group = fields.length === 1 && fields[0] !== 'easing' ? ['keyframes', id, ...fields].join(':') : undefined;
+            const group = fields.length === 1 && !['easing', 'holdMotion'].includes(fields[0]) ? ['keyframes', id, ...fields].join(':') : undefined;
             editProject((state) => {
                 const keyframe = state.keyframes[id];
                 if (!keyframe) return state;
                 return { keyframes: { ...state.keyframes, [id]: { ...keyframe, ...changes } } };
             }, group);
         },
+        setFlightEasing(ids, easing) {
+            editProject((state) => {
+                const affected = new Set(ids);
+                let changed = false;
+                const keyframes = { ...state.keyframes };
+                for (const stop of state.destinations) {
+                    if (!affected.has(stop.id)) continue;
+                    const frame = keyframes[stop.id] ?? createKeyframe(stop);
+                    if (frame.easing === easing) continue;
+                    keyframes[stop.id] = { ...frame, easing };
+                    changed = true;
+                }
+                return changed ? { keyframes } : state;
+            });
+        },
         applyPreset(id) {
             const preset = cameraPresets.find((option) => option.id === id);
             if (!preset) return;
             editProject((state) => ({
-                keyframes: presetKeyframes(preset, state.destinations),
+                keyframes: presetKeyframes(preset, state.destinations, state.keyframes),
+                tripCameraPreset: undefined,
                 earthZoomOpening: preset.earthZoomOpening,
             }));
+        },
+        applyTripCameraPreset(id) {
+            if (!getTripCameraPreset(id)) return;
+            editProject((state) => state.destinations.length < 2 ? state : {
+                ...retimeCameraTrip(state, undefined, id), tripCameraPreset: id,
+            });
+        },
+        changeTripDuration(seconds) {
+            editProject((state) => retimeCameraTrip(state, seconds));
         },
         setEarthZoomOpening(earthZoomOpening) {
             editProject({ earthZoomOpening });

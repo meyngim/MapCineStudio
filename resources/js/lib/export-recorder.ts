@@ -1,5 +1,6 @@
 import { cameraAtTime, visibleAt } from '@/data/timeline';
 import type { Timeline } from '@/data/timeline';
+import type { ExportQuality } from '@/data/video-frame';
 import type { StudioCameraHandle } from '@/hooks/use-camera-playback';
 import type { Callout, CustomPin, Destination, FlowArrow, Highlight, TripTiming } from '@/types/project';
 
@@ -15,7 +16,7 @@ import type { Callout, CustomPin, Destination, FlowArrow, Highlight, TripTiming 
 // The map itself needs preserveDrawingBuffer (set in StudioCanvas) or
 // drawImage would read a blank buffer once the frame has been presented.
 
-export type ExportQuality = '720p' | '1080p';
+export type { ExportQuality } from '@/data/video-frame';
 export type ExportFrameRate = 30 | 60;
 
 export type ExportOptions = {
@@ -47,6 +48,8 @@ export type ExportProjectArgs = {
     camera: StudioCameraHandle;
     trip: ExportTrip;
     timeline: Timeline;
+    composition: { width: number; height: number };
+    dimensions: { width: number; height: number };
     narrationBlob?: Blob;
     options: ExportOptions;
     signal?: AbortSignal;
@@ -73,14 +76,6 @@ export function exportFileName(title: string, extension: 'mp4' | 'webm') {
     return `${slug}.${extension}`;
 }
 
-function exportDimensions(aspect: number, quality: ExportQuality) {
-    const base = quality === '720p' ? 720 : 1080;
-    const even = (value: number) => Math.max(2, Math.round(value / 2) * 2);
-    return aspect >= 1
-        ? { width: even(base * aspect), height: base }
-        : { width: base, height: even(base / aspect) };
-}
-
 function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
     const r = Math.max(0, Math.min(radius, width / 2, height / 2));
     ctx.beginPath();
@@ -100,27 +95,27 @@ function onScreen(camera: StudioCameraHandle, lng: number, lat: number, cssWidth
 }
 
 // The numbered teal pin, matching the one on the studio canvas.
-function drawDestinationPin(ctx: CanvasRenderingContext2D, x: number, y: number, index: number, scale: number) {
-    const radius = Math.max(10, 15 * scale);
-    ctx.beginPath();
-    ctx.moveTo(x - radius * 0.55, y - radius * 0.4);
-    ctx.lineTo(x + radius * 0.55, y - radius * 0.4);
-    ctx.lineTo(x, y + 2);
-    ctx.closePath();
+function drawDestinationPin(ctx: CanvasRenderingContext2D, x: number, y: number, index: number) {
+    ctx.save();
+    ctx.translate(x - 17, y - 34);
+    ctx.scale(34 / 24, 34 / 24);
+    const outline = new Path2D('M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0');
     ctx.fillStyle = '#99f6e4';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x, y - radius, radius, 0, Math.PI * 2);
-    ctx.fillStyle = '#99f6e4';
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.5, 2 * scale);
     ctx.strokeStyle = '#0f766e';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 1.7;
+    ctx.fill(outline);
+    ctx.stroke(outline);
+    ctx.beginPath();
+    ctx.arc(12, 10, 3, 0, 2 * Math.PI);
     ctx.stroke();
-    ctx.fillStyle = '#0d1512';
-    ctx.font = `700 ${Math.round(radius * 1.05)}px Inter, sans-serif`;
+    ctx.restore();
+
+    ctx.font = '700 12px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(index + 1), x, y - radius);
+    ctx.fillStyle = '#0d1512';
+    ctx.fillText(String(index + 1), x, y - 22);
 }
 
 function drawCustomPin(ctx: CanvasRenderingContext2D, x: number, y: number, pin: CustomPin, scale: number) {
@@ -207,19 +202,19 @@ function drawWatermark(ctx: CanvasRenderingContext2D, width: number, height: num
 }
 
 export async function exportProject(args: ExportProjectArgs): Promise<ExportResult> {
-    const { canvas, camera, trip, timeline, narrationBlob, options, signal, onProgress } = args;
+    const { canvas, camera, trip, timeline, composition, dimensions, narrationBlob, options, signal, onProgress } = args;
     if (!timeline.total || timeline.total <= 0) {
         throw new Error('Add a destination before exporting — there is nothing to record yet.');
     }
     const picked = pickRecorderMimeType();
     if (!picked) throw new Error('This browser cannot record video. Try Chrome or Safari.');
 
-    if (canvas.clientWidth <= 0 || canvas.clientHeight <= 0) {
+    if (canvas.clientWidth !== composition.width || canvas.clientHeight !== composition.height) {
         throw new Error('The map is not ready yet. Close this and try again once the map has loaded.');
     }
-    const aspect = canvas.clientWidth / canvas.clientHeight;
-    const { width, height } = exportDimensions(aspect, options.quality);
-    const scale = width / canvas.clientWidth;
+    const { width, height } = dimensions;
+    const scaleX = width / composition.width;
+    const scaleY = height / composition.height;
 
     const offscreen = document.createElement('canvas');
     offscreen.width = width;
@@ -269,27 +264,37 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
     });
 
     let currentTime = 0;
-    let drawing = false;
-    let raf = 0;
+    let releaseRender: (() => void) | undefined;
+    let resolveRender: (() => void) | undefined;
+    let renderTimeout: ReturnType<typeof setTimeout> | undefined;
+    function waitForRender() {
+        return new Promise<void>((resolve, reject) => {
+            resolveRender = () => {
+                clearTimeout(renderTimeout);
+                resolveRender = undefined;
+                resolve();
+            };
+            renderTimeout = setTimeout(() => reject(new Error('The map did not render. Keep this tab visible and try again.')), 4000);
+        });
+    }
     // Arrow functions, not hoisted declarations: ctx is narrowed to non-null
     // above, and that narrowing only reaches closures created after the check.
     const drawFrame = () => {
         ctx.drawImage(canvas, 0, 0, width, height);
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
         for (const [index, stop] of trip.destinations.entries()) {
-            const point = onScreen(camera, stop.lng, stop.lat, canvas.clientWidth, canvas.clientHeight);
-            if (point) drawDestinationPin(ctx, point.x * scale, point.y * scale, index, scale);
+            const point = onScreen(camera, stop.lng, stop.lat, composition.width, composition.height);
+            if (point) drawDestinationPin(ctx, point.x, point.y, index);
         }
         for (const pin of trip.customPins ?? []) {
-            const point = onScreen(camera, pin.lng, pin.lat, canvas.clientWidth, canvas.clientHeight);
-            if (point) drawCustomPin(ctx, point.x * scale, point.y * scale, pin, scale);
+            const point = onScreen(camera, pin.lng, pin.lat, composition.width, composition.height);
+            if (point) drawCustomPin(ctx, point.x, point.y, pin, 1);
         }
-        drawCallouts(ctx, camera, timeline.callouts, trip.destinations, currentTime, scale);
+        drawCallouts(ctx, camera, timeline.callouts, trip.destinations, currentTime, 1);
+        ctx.restore();
         if (!options.hideWatermark) drawWatermark(ctx, width, height);
-    };
-    const loop = () => {
-        if (!drawing) return;
-        drawFrame();
-        raf = requestAnimationFrame(loop);
+        resolveRender?.();
     };
 
     // A function, not a promise created up front: camera.play() starts the
@@ -336,14 +341,14 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
     let recorderStarted = false;
     let runError: unknown;
     try {
+        releaseRender = camera.captureRenders(Math.max(scaleX, scaleY), drawFrame);
+        const firstFrame = waitForRender();
         const startFrame = cameraAtTime(trip, 0, timeline);
         if (startFrame) camera.seek(startFrame);
-        drawFrame();
         onProgress?.(0, timeline.total);
+        await Promise.race([firstFrame, aborted]);
         recorder.start(250);
         recorderStarted = true;
-        drawing = true;
-        loop();
         if (audioSource && audioContext) {
             await audioContext.resume();
             audioSource.start();
@@ -351,18 +356,24 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
         }
         await Promise.race([startPlayback(), aborted]);
         if (cancelled) throw new DOMException('Export cancelled.', 'AbortError');
-        // Let the final frame reach the recorder before stopping it.
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        // Composite only after the WebGL renderer has painted this camera pose.
+        await Promise.race([waitForRender(), aborted]);
+        await Promise.race([new Promise((resolve) => setTimeout(resolve, 80)), aborted]);
     } catch (error) {
         runError = error;
     } finally {
-        drawing = false;
-        cancelAnimationFrame(raf);
+        clearTimeout(renderTimeout);
+        releaseRender?.();
+        stream.getTracks().filter((track) => track.kind === 'audio').forEach((track) => track.stop());
         if (signal && onAbort) signal.removeEventListener('abort', onAbort);
         if (recorder.state === 'recording') recorder.stop();
         await audioContext?.close().catch(() => undefined);
     }
-    if (recorderStarted) await recorded;
+    try {
+        if (recorderStarted) await recorded;
+    } finally {
+        videoTrack.stop();
+    }
     if (runError) throw runError;
 
     return {

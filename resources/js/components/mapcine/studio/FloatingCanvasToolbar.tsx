@@ -1,13 +1,13 @@
 import { Check, Globe, Grid2X2, Map as MapIcon, MapPin, Palette, RectangleHorizontal, Search } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { aspectRatios, selectionModes } from '@/data/map';
 import type { PlaceResult, SelectionMode } from '@/data/map';
 import type { BuiltInTheme } from '@/data/themes';
-import AspectPicker from './AspectPicker';
 import PlaceSearch from './PlaceSearch';
 
 type PopoverId = 'search' | 'theme' | 'mode' | 'aspect';
+type OpenPopover = { id: PopoverId; pinned: boolean };
 
 type FloatingCanvasToolbarProps = {
     ready: boolean;
@@ -31,136 +31,219 @@ const modeIcons: Record<SelectionMode, LucideIcon> = {
     District: Grid2X2,
 };
 
-const sectionTitle = 'text-xs font-semibold tracking-wider text-white/50 uppercase';
+const modeDescriptions: Record<SelectionMode, string> = {
+    Pin: 'Turn on numbered stop picking',
+    Country: 'Select a national boundary',
+    Province: 'Select a regional boundary',
+    District: 'Select a local boundary',
+};
 
-// One floating pill over the map; each icon opens a small card below it.
-// Only one card is open at a time, and it closes on outside click, Escape,
-// or once an option is picked. The pill itself is the only thing that
-// intercepts clicks — the map stays clickable everywhere else.
 export default function FloatingCanvasToolbar({
     ready, theme, themeOptions, onThemeChange, mode, onModeChange, hideMode,
     aspect, onAspectChange, onSearchSelect, onSearchAdd, getSearchCenter,
 }: FloatingCanvasToolbarProps) {
-    const [open, setOpen] = useState<PopoverId | null>(null);
+    const [open, setOpen] = useState<OpenPopover | null>(null);
     const root = useRef<HTMLDivElement>(null);
+    const panel = useRef<HTMLDivElement>(null);
+    const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const focusOnOpen = useRef(false);
+    const groupId = useId();
+    const visible = open?.id === 'mode' && hideMode ? null : open;
+    const visibleId = visible?.id;
+    const pinned = visible?.pinned;
 
-    useEffect(() => {
-        if (!open) return;
-        function onPointerDown(event: MouseEvent) {
-            if (root.current && !root.current.contains(event.target as Node)) setOpen(null);
-        }
-        function onKeyDown(event: KeyboardEvent) {
-            if (event.key === 'Escape') setOpen(null);
-        }
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [open ]);
-
-    // The mode button is hidden while a story interaction is active; close
-    // its card too if one starts while it is open.
-    useEffect(() => {
-        if (hideMode) setOpen((current) => (current === 'mode' ? null : current));
-    }, [hideMode]);
-
-    function toggle(id: PopoverId) {
-        setOpen((current) => (current === id ? null : id));
+    function cancelClose() {
+        clearTimeout(closeTimer.current);
     }
 
-    function toolButton(active: boolean) {
-        return `grid size-9 shrink-0 place-items-center rounded-full transition ${active
-            ? 'bg-teal-500/25 text-teal-300'
-            : 'text-white/75 hover:bg-white/10 hover:text-white'}`;
+    useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+    useEffect(() => {
+        if (hideMode) setOpen((current) => current?.id === 'mode' ? null : current);
+    }, [hideMode]);
+
+    useEffect(() => {
+        if (!visibleId) return;
+
+        if (focusOnOpen.current) {
+            focusOnOpen.current = false;
+            const focusTarget = visibleId === 'search'
+                ? panel.current?.querySelector<HTMLInputElement>('input:not(:disabled)')
+                : panel.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+                    ?? panel.current?.querySelector<HTMLButtonElement>('button');
+            (focusTarget ?? panel.current)?.focus();
+        }
+
+        function onPointerDown(event: PointerEvent) {
+            if (!root.current?.contains(event.target as Node)) setOpen(null);
+        }
+
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== 'Escape') return;
+            if (root.current?.contains(document.activeElement)) {
+                root.current.querySelector<HTMLButtonElement>(`[data-popover="${visibleId}"]`)?.focus();
+            }
+            setOpen(null);
+        }
+
+        document.addEventListener('pointerdown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [visibleId, pinned]);
+
+    function showOnHover(id: PopoverId, pointerType: string) {
+        if (pointerType !== 'mouse') return;
+        cancelClose();
+        if (panel.current?.contains(document.activeElement)) return;
+        setOpen((current) => current?.id === id ? current : { id, pinned: false });
+    }
+
+    function activate(id: PopoverId, keyboard: boolean) {
+        cancelClose();
+        const isOpen = visibleId === id && pinned;
+        focusOnOpen.current = !isOpen && (keyboard || id === 'search');
+        setOpen(isOpen ? null : { id, pinned: true });
+    }
+
+    function closeAfterSelection() {
+        if (visibleId && panel.current?.contains(document.activeElement)) {
+            root.current?.querySelector<HTMLButtonElement>(`[data-popover="${visibleId}"]`)?.focus();
+        }
+        setOpen(null);
     }
 
     const ModeIcon = modeIcons[mode];
+    const tools: { id: PopoverId; label: string; summary: string; help: string; icon: LucideIcon }[] = [
+        { id: 'search', label: 'Search for a place', summary: '', help: 'Find a location or add a stop.', icon: Search },
+        { id: 'theme', label: 'Map theme', summary: theme.name, help: 'Change how the map looks.', icon: Palette },
+        ...(!hideMode ? [{ id: 'mode' as const, label: 'Map click selects', summary: mode, help: 'Choose what a click on the map selects.', icon: ModeIcon }] : []),
+        { id: 'aspect', label: 'Aspect ratio', summary: aspect.label, help: 'Choose the shape of the video frame.', icon: RectangleHorizontal },
+    ];
+    const current = tools.find(({ id }) => id === visibleId);
 
     return (
-        <div ref={root} className="relative">
-            <div className="flex items-center gap-0.5 rounded-full border border-white/15 bg-[#0D1512]/95 p-1 shadow-xl backdrop-blur" role="toolbar" aria-label="Map controls">
-                <button type="button" onClick={() => toggle('search')} aria-pressed={open === 'search'} aria-label="Search for a place" data-tooltip="Search for a place" className={toolButton(open === 'search')}>
-                    <Search className="h-[18px] w-[18px]" />
-                </button>
-                <button type="button" onClick={() => toggle('theme')} aria-pressed={open === 'theme'} aria-label="Map theme" data-tooltip={`Map theme: ${theme.name}`} className={toolButton(open === 'theme')}>
-                    <Palette className="h-[18px] w-[18px]" />
-                </button>
-                {!hideMode && (
-                    <button type="button" onClick={() => toggle('mode')} aria-pressed={open === 'mode'} aria-label="Map click selects" data-tooltip={`Map click selects: ${mode}`} className={toolButton(open === 'mode')}>
-                        <ModeIcon className="h-[18px] w-[18px]" />
+        <div
+            ref={root}
+            className="relative"
+            onPointerEnter={cancelClose}
+            onPointerLeave={(event) => {
+                if (event.pointerType !== 'mouse' || !visible || visible.pinned) return;
+                cancelClose();
+                closeTimer.current = setTimeout(() => {
+                    if (!panel.current?.contains(document.activeElement)) {
+                        setOpen((state) => state?.pinned ? state : null);
+                    }
+                }, 180);
+            }}
+            onBlur={(event) => {
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(null);
+            }}
+        >
+            <div className="mc-map-tools flex items-center" role="group" aria-label="Map controls">
+                {tools.map(({ id, label, summary, icon: Icon }) => (
+                    <button
+                        key={id}
+                        type="button"
+                        onPointerEnter={(event) => showOnHover(id, event.pointerType)}
+                        onClick={(event) => activate(id, event.detail === 0)}
+                        aria-expanded={visibleId === id}
+                        aria-controls={visibleId === id ? groupId : undefined}
+                        aria-label={label}
+                        data-tooltip={summary ? `${label}: ${summary}` : label}
+                        data-popover={id}
+                    >
+                        <Icon size={18} aria-hidden="true" />
                     </button>
-                )}
-                <button type="button" onClick={() => toggle('aspect')} aria-pressed={open === 'aspect'} aria-label="Aspect ratio" data-tooltip={`Aspect ratio: ${aspect.label}`} className={toolButton(open === 'aspect')}>
-                    <RectangleHorizontal className="h-[18px] w-[18px]" />
-                </button>
+                ))}
             </div>
-            {open ? (
-                <div className="mc-control-popover absolute left-1/2 top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-2xl border border-white/10 bg-[#12211C] p-3 text-white shadow-2xl">
-                    {open === 'search' && (
-                        <PlaceSearch
-                            autoFocus
-                            disabled={!ready}
-                            getCenter={getSearchCenter}
-                            onSelect={(place) => { onSearchSelect(place); setOpen(null); }}
-                            onAdd={(place, name) => { onSearchAdd(place, name); setOpen(null); }}
-                        />
-                    )}
-                    {open === 'theme' && (
-                        <div>
-                            <p className={sectionTitle}>Map theme</p>
-                            <ul className="mt-2 grid max-h-80 gap-1 overflow-y-auto">
+            {current && (
+                <div className="mc-map-popover-bridge">
+                    <div
+                        ref={panel}
+                        id={groupId}
+                        aria-labelledby={`${groupId}-heading`}
+                        role="group"
+                        tabIndex={-1}
+                        className="mc-control-popover mc-map-popover"
+                        data-panel={current.id}
+                    >
+                        <header className="mc-map-popover-heading">
+                            <span className="mc-map-popover-icon"><current.icon size={17} aria-hidden="true" /></span>
+                            <div>
+                                <h2 id={`${groupId}-heading`}>{current.label}</h2>
+                                <p>{current.help}</p>
+                            </div>
+                        </header>
+                        {current.id === 'search' && (
+                            <PlaceSearch
+                                disabled={!ready}
+                                getCenter={getSearchCenter}
+                                onSelect={(place) => { closeAfterSelection(); onSearchSelect(place); }}
+                                onAdd={(place, name) => { closeAfterSelection(); onSearchAdd(place, name); }}
+                            />
+                        )}
+                        {current.id === 'theme' && (
+                            <ul className="mc-map-popover-list">
                                 {themeOptions.map((option) => (
                                     <li key={option.id}>
-                                        <button
-                                            type="button"
-                                            onClick={() => { onThemeChange(option.id); setOpen(null); }}
-                                            aria-pressed={theme.id === option.id}
-                                            className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm transition ${theme.id === option.id ? 'bg-teal-400/15 text-teal-200' : 'text-white/80 hover:bg-white/10'}`}
-                                        >
-                                            <span className="flex shrink-0 gap-1" aria-hidden="true">
-                                                <span className="size-3.5 rounded-full border border-white/25" style={{ backgroundColor: option.colors.land }} />
-                                                <span className="size-3.5 rounded-full border border-white/25" style={{ backgroundColor: option.colors.water }} />
-                                                <span className="size-3.5 rounded-full border border-white/25" style={{ backgroundColor: option.colors.roads }} />
+                                        <button type="button" className="mc-map-option" aria-pressed={theme.id === option.id}
+                                            onClick={() => { closeAfterSelection(); onThemeChange(option.id); }}>
+                                            <span className="mc-map-swatches" aria-hidden="true">
+                                                {[option.colors.land, option.colors.water, option.colors.roads].map((color, index) => (
+                                                    <span key={index} style={{ backgroundColor: color }} />
+                                                ))}
                                             </span>
-                                            <span className="min-w-0 flex-1 truncate">{option.name}</span>
-                                            {theme.id === option.id ? <Check className="h-4 w-4 shrink-0 text-teal-300" /> : null}
+                                            <span>{option.name}</span>
+                                            {theme.id === option.id && <Check className="mc-map-option-check" size={16} aria-hidden="true" />}
                                         </button>
                                     </li>
                                 ))}
                             </ul>
-                        </div>
-                    )}
-                    {open === 'mode' && (
-                        <div>
-                            <p className={sectionTitle}>Map click selects</p>
-                            <ul className="mt-2 grid gap-1">
+                        )}
+                        {current.id === 'mode' && (
+                            <ul className="mc-map-popover-list">
                                 {selectionModes.map((option) => {
                                     const Icon = modeIcons[option];
+
                                     return (
                                         <li key={option}>
-                                            <button
-                                                type="button"
-                                                onClick={() => { onModeChange(option); setOpen(null); }}
-                                                aria-pressed={mode === option}
-                                                className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm transition ${mode === option ? 'bg-teal-400/15 text-teal-200' : 'text-white/80 hover:bg-white/10'}`}
-                                            >
-                                                <Icon className="h-4 w-4 shrink-0" />
-                                                <span className="min-w-0 flex-1">{option}</span>
-                                                {mode === option ? <Check className="h-4 w-4 shrink-0 text-teal-300" /> : null}
+                                            <button type="button" className="mc-map-option" aria-pressed={mode === option}
+                                                onClick={() => { closeAfterSelection(); onModeChange(option); }}>
+                                                <Icon size={17} aria-hidden="true" />
+                                                <span>{option}<small>{modeDescriptions[option]}</small></span>
+                                                {mode === option && <Check className="mc-map-option-check" size={16} aria-hidden="true" />}
                                             </button>
                                         </li>
                                     );
                                 })}
                             </ul>
-                        </div>
-                    )}
-                    {open === 'aspect' && (
-                        <AspectPicker value={aspect.label} onChange={(next) => { onAspectChange(next); setOpen(null); }} />
-                    )}
+                        )}
+                        {current.id === 'aspect' && (
+                            <div className="mc-aspect-options">
+                                {aspectRatios.map((option) => {
+                                    const selected = aspect.label === option.label;
+                                    const scale = 28 / Math.max(option.width, option.height);
+
+                                    return (
+                                        <button key={option.label} type="button" aria-pressed={selected}
+                                            onClick={() => { closeAfterSelection(); onAspectChange(option); }}>
+                                            {selected && <Check className="mc-map-option-check" size={13} aria-hidden="true" />}
+                                            <span className="mc-aspect-shape" aria-hidden="true">
+                                                <span style={{ width: option.width * scale, height: option.height * scale }} />
+                                            </span>
+                                            <span>{option.name}</span>
+                                            <small>{option.label}</small>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
                 </div>
-            ) : null}
+            )}
         </div>
     );
 }

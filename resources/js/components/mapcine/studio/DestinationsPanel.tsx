@@ -23,7 +23,7 @@ export default function DestinationsPanel({ destinations, actions }: Destination
                 </button>
             </div>
             {!destinations.length ? (
-                <p className="text-xs leading-relaxed text-slate-300">You can also tap the map to drop a pin. Your stops appear here in playback order.</p>
+                <p className="text-xs leading-relaxed text-slate-300">Search for a place or turn on Pick stops to tap the map. Stops appear here in playback order.</p>
             ) : (
                 <DragDropProvider onDragEnd={({ canceled, operation: { source } }) => {
                     if (!canceled && isSortable(source) && source.initialIndex !== source.index) {

@@ -2,6 +2,7 @@ import type { MapLibreEvent, MapLibreMap } from 'maplibre-gl';
 import { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import type { Ref, RefObject } from 'react';
 import { cameraEasings } from '@/data/camera-presets';
+import { angularDelta } from '@/data/flight-math';
 import { cameraAtTime } from '@/data/timeline';
 import type { CameraFraming, Timeline } from '@/data/timeline';
 import type { CameraKeyframe, Destination, TripTiming } from '@/types/project';
@@ -10,6 +11,7 @@ type Playback = {
     trip: TripTiming;
     timeline: Timeline;
     from: number;
+    to?: number;
     onTime: (seconds: number) => void;
     onFinish: (failed: boolean) => void;
 };
@@ -22,6 +24,7 @@ export type StudioCameraHandle = {
     // Export reads the live map canvas and projects places onto it so the
     // recording can draw the pins and callouts that live as DOM markers.
     getCanvas: () => HTMLCanvasElement | null;
+    captureRenders: (pixelRatio: number, onRender: () => void) => () => void;
     project: (lng: number, lat: number) => { x: number; y: number } | null;
 };
 
@@ -44,9 +47,26 @@ export function useCameraPlayback(map: RefObject<MapLibreMap | null>, cameraRef:
             getCanvas() {
                 return map.current?.getCanvas() ?? null;
             },
+            captureRenders(pixelRatio, onRender) {
+                const instance = map.current;
+                if (!instance) return () => undefined;
+                const previousRatio = instance.getPixelRatio();
+                const previousRepaint = instance.repaint;
+                if (pixelRatio > previousRatio) instance.setPixelRatio(pixelRatio);
+                instance.on('render', onRender);
+                instance.repaint = true;
+                return () => {
+                    instance.off('render', onRender);
+                    instance.repaint = previousRepaint;
+                    if (pixelRatio > previousRatio) instance.setPixelRatio(previousRatio);
+                };
+            },
             project(lng, lat) {
-                const point = map.current?.project([lng, lat]);
-                return point ? { x: point.x, y: point.y } : null;
+                const instance = map.current;
+                if (!instance) return null;
+                const center = instance.getCenter().lng;
+                const { x, y } = instance.project([center + angularDelta(center, lng), lat]);
+                return { x, y };
             },
             seek,
             focus(destination, keyframe, animate) {
@@ -60,9 +80,10 @@ export function useCameraPlayback(map: RefObject<MapLibreMap | null>, cameraRef:
                     seek(frame);
                 }
             },
-            play({ trip, timeline, from, onTime, onFinish }) {
+            play({ trip, timeline, from, to = timeline.total, onTime, onFinish }) {
                 stop();
                 const instance = map.current;
+                const endTime = Math.max(from, Math.min(timeline.total, to));
                 const startFrame = cameraAtTime(trip, from, timeline);
                 if (!instance || !startFrame) {
                     onFinish(true);
@@ -71,7 +92,8 @@ export function useCameraPlayback(map: RefObject<MapLibreMap | null>, cameraRef:
 
                 const activeMap = instance;
                 let animation = 0;
-                let blockIndex = -1;
+                instance.stop();
+                let lastFrame: CameraFraming | undefined;
                 const started = performance.now();
 
                 function finish(failed = false, manual = false) {
@@ -87,40 +109,20 @@ export function useCameraPlayback(map: RefObject<MapLibreMap | null>, cameraRef:
                 }
 
                 function frame(now: number) {
-                    const time = Math.min(timeline.total, from + Math.max(0, now - started) / 1000);
+                    const time = Math.min(endTime, from + Math.max(0, now - started) / 1000);
                     try {
-                        let nextIndex = Math.max(0, blockIndex);
-                        const blocks = timeline.cameraBlocks;
-                        while (blocks[nextIndex] && blocks[nextIndex].end <= time) nextIndex++;
-
-                        if (nextIndex !== blockIndex) {
-                            blockIndex = nextIndex;
-                            const block = blocks[blockIndex];
-                            const current = cameraAtTime(trip, time, timeline);
-                            if (current) activeMap.jumpTo(current, playbackEvent);
-
-                            if (block?.type === 'flight') {
-                                const easing = cameraEasings[block.easing];
-                                const offset = (time - block.start) / (block.end - block.start);
-                                const easedOffset = easing(offset);
-                                const options = {
-                                    ...block.to,
-                                    duration: (block.end - time) * 1000,
-                                    easing: (progress: number) => easedOffset < 1
-                                        ? (easing(offset + (1 - offset) * progress) - easedOffset) / (1 - easedOffset)
-                                        : progress,
-                                    essential: true,
-                                };
-                                if (block.easing === 'Linear' && Math.abs(activeMap.getZoom() - block.to.zoom) < 0.001) {
-                                    activeMap.easeTo(options, playbackEvent);
-                                } else {
-                                    activeMap.flyTo(options, playbackEvent);
-                                }
-                            }
+                        const current = cameraAtTime(trip, time, timeline);
+                        if (current && current !== lastFrame) {
+                            const longitude = activeMap.getCenter().lng;
+                            activeMap.jumpTo({
+                                ...current,
+                                center: [longitude + angularDelta(longitude, current.center[0]), current.center[1]],
+                            }, playbackEvent);
+                            lastFrame = current;
                         }
 
                         onTime(time);
-                        if (time >= timeline.total) finish();
+                        if (time >= endTime) finish();
                         else animation = requestAnimationFrame(frame);
                     } catch {
                         finish(true);

@@ -1,3 +1,4 @@
+import { distanceKm, recommendedFlightSeconds } from '@/data/flight-math';
 import type { FeatureCollection, LineString, MultiLineString, Position } from 'geojson';
 import type { Destination, LineStyle, MovingIcon, RouteSegment, TravelMode } from '@/types/project';
 
@@ -32,6 +33,7 @@ export function connectDestinations(destinations: Destination[], previousRoutes:
             kind: 'Route',
             travelMode: 'Fly',
             ...travelDefaults.Fly,
+            duration: Math.round(recommendedFlightSeconds(distanceKm([from.lng, from.lat], [to.lng, to.lat])) * 10) / 10,
             lineStyle: 'Solid',
             lineColor: defaultLineColor,
             lineWidth: 3,

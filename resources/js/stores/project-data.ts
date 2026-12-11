@@ -1,5 +1,7 @@
 import { builtInThemes, defaultThemeSettings } from '@/data/themes';
 import type { ThemeSettings } from '@/data/themes';
+import { getTripCameraPreset, inferTripCameraPreset } from '@/data/trip-pacing';
+import type { TripCameraPresetId } from '@/data/trip-pacing';
 import type { Callout, CameraEasing, CameraKeyframe, CustomPin, Destination, FlowArrow, Highlight, NarrationMarker, NarrationMetadata, RouteSegment } from '@/types/project';
 
 // The project format: one JSON object, stored as ONE JSON column in MySQL
@@ -12,6 +14,7 @@ export type ProjectData = {
     destinations: Destination[];
     routes: RouteSegment[];
     keyframes: Record<string, CameraKeyframe>;
+    tripCameraPreset?: TripCameraPresetId;
     earthZoomOpening: boolean;
     highlights: Highlight[];
     callouts: Callout[];
@@ -40,7 +43,7 @@ export function emptyProjectData(): ProjectData {
 
 // The store fields that make up a saved project. Everything else in the
 // store (active tool, selection, save status) is editor state, not project data.
-type ProjectFields = Pick<ProjectData, 'title' | 'destinations' | 'routes' | 'keyframes' | 'earthZoomOpening'
+type ProjectFields = Pick<ProjectData, 'title' | 'destinations' | 'routes' | 'keyframes' | 'tripCameraPreset' | 'earthZoomOpening'
     | 'highlights' | 'callouts' | 'flowArrows' | 'customPins' | 'themeSettings' | 'narration' | 'narrationAudioUrl'>;
 
 export function collectProjectData(state: ProjectFields): ProjectData {
@@ -50,6 +53,7 @@ export function collectProjectData(state: ProjectFields): ProjectData {
         destinations: state.destinations,
         routes: state.routes,
         keyframes: state.keyframes,
+        ...(state.tripCameraPreset ? { tripCameraPreset: state.tripCameraPreset } : {}),
         earthZoomOpening: state.earthZoomOpening,
         highlights: state.highlights,
         callouts: state.callouts,
@@ -80,7 +84,7 @@ function asBoolean(value: unknown, fallback = false): boolean {
     return typeof value === 'boolean' ? value : fallback;
 }
 
-const easings: CameraEasing[] = ['Linear', 'Ease In', 'Ease Out', 'Smooth', 'Slow Push In', 'Fast Dive'];
+const easings: CameraEasing[] = ['Linear', 'Ease In', 'Ease Out', 'Smooth', 'Slow Push In', 'Fast Dive', 'Glide', 'Atlas'];
 
 function parseDestinations(value: unknown): Destination[] {
     if (!Array.isArray(value)) return [];
@@ -129,6 +133,7 @@ function parseKeyframes(value: unknown): Record<string, CameraKeyframe> {
             tilt: asNumber(item.tilt, 0),
             bearing: asNumber(item.bearing, 0),
             holdSeconds: asNumber(item.holdSeconds, 0.8),
+            holdMotion: item.holdMotion === 'float' || item.holdMotion === 'push' || item.holdMotion === 'orbit' ? item.holdMotion : 'none',
             flightSpeed: asNumber(item.flightSpeed, 1),
             easing: easings.includes(item.easing as CameraEasing) ? item.easing as CameraEasing : 'Smooth',
         };
@@ -233,12 +238,16 @@ export function parseProjectData(value: unknown): ProjectData {
     if (!isRecord(value)) return fallback;
     const narration = parseNarration(value.narration);
     const audioUrl = asString(value.narrationAudioUrl);
+    const destinations = parseDestinations(value.destinations);
+    const keyframes = parseKeyframes(value.keyframes);
+    const tripCameraPreset = 'tripCameraPreset' in value ? getTripCameraPreset(value.tripCameraPreset)?.id : inferTripCameraPreset(destinations, keyframes);
     return {
         version: 1,
         title: asString(value.title, fallback.title) || fallback.title,
-        destinations: parseDestinations(value.destinations),
+        destinations,
         routes: parseRoutes(value.routes),
-        keyframes: parseKeyframes(value.keyframes),
+        keyframes,
+        ...(tripCameraPreset ? { tripCameraPreset } : {}),
         earthZoomOpening: asBoolean(value.earthZoomOpening, false),
         highlights: parseHighlights(value.highlights),
         callouts: parseCallouts(value.callouts),

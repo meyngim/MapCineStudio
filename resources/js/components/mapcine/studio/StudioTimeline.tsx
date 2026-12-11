@@ -1,8 +1,10 @@
-import { Flag, ListTree, Scissors, Upload } from 'lucide-react';
+import { Flag, ListTree, Scissors, Upload, Video } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
+import { holdMotions } from '@/data/hold-motion';
 import { nearestMarker, trimBlock } from '@/data/timeline';
 import type { Timeline } from '@/data/timeline';
+import type { TripCameraStyle } from '@/data/trip-pacing';
 import { narrationAccept, narrationLimitMB } from '@/hooks/use-narration';
 import type { useNarration } from '@/hooks/use-narration';
 import type { NarrationMetadata, OverlayTiming } from '@/types/project';
@@ -17,6 +19,7 @@ export type TimelineSelection = { lane: TripLane | StoryLane; id: string };
 
 type StudioTimelineProps = {
     timeline: Timeline;
+    tripCameraStyle?: TripCameraStyle;
     tracksExpanded: boolean;
     onToggleTracks: () => void;
     time: number;
@@ -52,18 +55,22 @@ function stackBlocks(blocks: EditorBlock[], minimumLength: number) {
 }
 
 export default function StudioTimeline({
-    timeline, tracksExpanded, onToggleTracks, time, playing, selection, narration, audio, onSelect, onPlay, onPause, onSeek, onReorder, onTrim, onSplit, onStoryTiming,
+    timeline, tripCameraStyle, tracksExpanded, onToggleTracks, time, playing, selection, narration, audio, onSelect, onPlay, onPause, onSeek, onReorder, onTrim, onSplit, onStoryTiming,
 }: StudioTimelineProps) {
     const { stops, total } = timeline;
+    const cameraStyleBadge = tripCameraStyle && <span className="mc-timeline-camera-style">
+        <Video size={13} aria-hidden="true" /> Camera: {tripCameraStyle.name}{tripCameraStyle.customizedStops.length > 0 ? ' · Customized' : ''}
+    </span>;
     const { cameraBlocks, routeBlocks } = useMemo(() => {
         const cameraBlocks: EditorBlock[] = [];
         const routeBlocks: EditorBlock[] = [];
         const names = new Map(stops.map(({ destination }) => [destination.id, destination.name]));
 
         stops.forEach(({ destination, start, end, hold, route }, stopIndex) => {
+            const motion = hold.motion !== 'none' && hold.end > hold.start ? holdMotions.find(({ id }) => id === hold.motion)?.name : undefined;
             cameraBlocks.push({
                 id: destination.id, stopIndex, name: destination.name,
-                detail: `Flight ${seconds(hold.start - start)} · Hold ${seconds(end - hold.start)}`,
+                detail: `Flight ${seconds(hold.start - start)} · Hold ${seconds(end - hold.start)}${motion ? ` · ${motion}` : ''}`,
                 start, end, holdStart: hold.start, splitStart: hold.start,
             });
             if (route) {
@@ -289,9 +296,10 @@ export default function StudioTimeline({
                     </button>
                 )}
             </PlayBar>
+            {!tracksExpanded && cameraStyleBadge && <div className="mc-timeline-camera-summary">{cameraStyleBadge}</div>}
             {tracksExpanded && (
                 <div className="mc-timeline-heading">
-                    <h2>Timeline</h2>
+                    <div className="mc-timeline-title"><h2>Timeline</h2>{cameraStyleBadge}</div>
                     <label title={'Narration audio, up to ' + narrationLimitMB + ' MB'}>
                         <Upload size={13} aria-hidden="true" /> {audio.loading ? 'Decoding…' : narration ? 'Replace audio' : 'Upload audio'}
                         <input type="file" className="sr-only" accept={narrationAccept} aria-label="Upload narration audio"

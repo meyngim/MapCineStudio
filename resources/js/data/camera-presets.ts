@@ -1,3 +1,4 @@
+import { smootherStep } from '@/data/flight-math';
 import type { CameraEasing, CameraKeyframe, Destination, KeyframeChanges } from '@/types/project';
 
 export const cameraLimits = {
@@ -12,13 +13,15 @@ export const cameraEasings: Record<CameraEasing, (time: number) => number> = {
     Linear: (time) => time,
     'Ease In': (time) => time ** 2,
     'Ease Out': (time) => 1 - (1 - time) ** 2,
-    Smooth: (time) => time ** 2 * (3 - 2 * time),
+    Smooth: smootherStep,
+    Glide: (time) => time * time * (3 - 2 * time),
+    Atlas: (time) => smootherStep((time - .08) / .84),
     'Slow Push In': (time) => 1 - (1 - time) ** 4 * (1 + 4 * time),
     'Fast Dive': (time) => time ** 3,
 };
 
 export function createKeyframe({ id, zoom }: Destination): CameraKeyframe {
-    return { destinationId: id, zoom, tilt: 0, bearing: 0, holdSeconds: 0.8, flightSpeed: 1, easing: 'Smooth' };
+    return { destinationId: id, zoom, tilt: 0, bearing: 0, holdSeconds: 0.8, holdMotion: 'none', flightSpeed: 1, easing: 'Smooth' };
 }
 
 function wrapBearing(bearing: number) {
@@ -73,9 +76,9 @@ export const cameraPresets = [
 
 export type CameraPresetId = (typeof cameraPresets)[number]['id'];
 
-export function presetKeyframes(preset: PresetDefinition, destinations: Destination[]) {
+export function presetKeyframes(preset: PresetDefinition, destinations: Destination[], existing?: Record<string, CameraKeyframe>) {
     return Object.fromEntries<CameraKeyframe>(destinations.map((destination, index) => {
         const progress = destinations.length === 1 ? 0 : index / (destinations.length - 1);
-        return [destination.id, { ...createKeyframe(destination), ...preset.frame(progress, index) }];
+        return [destination.id, { ...createKeyframe(destination), holdMotion: existing?.[destination.id]?.holdMotion ?? 'none', ...preset.frame(progress, index) }];
     }));
 }

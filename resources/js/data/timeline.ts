@@ -1,7 +1,12 @@
 import { cameraEasings, createKeyframe } from '@/data/camera-presets';
+import { angularDelta, cinematicFrame, cruiseZoom, greatCirclePoint } from '@/data/flight-math';
+import type { FlightProfile, FlightViewport } from '@/data/flight-math';
+import { holdFrame } from '@/data/hold-motion';
 import { durationLimits, travelDefaults } from '@/data/routes';
 import type { Coordinate } from '@/data/routes';
 import type { Callout, CameraKeyframe, Destination, FlowArrow, Highlight, NarrationMarker, OverlayTiming, RouteSegment, TripTiming } from '@/types/project';
+
+export { greatCirclePoint };
 
 export type CameraFraming = {
     center: Coordinate;
@@ -16,9 +21,10 @@ type Flight = Span & {
     from: CameraFraming;
     to: CameraFraming;
     easing: CameraKeyframe['easing'];
+    arc?: { profile: FlightProfile; cruise: number; final: boolean };
     destinationId: string;
 };
-type Hold = Span & { type: 'hold'; framing: CameraFraming; destinationId: string };
+type Hold = Span & { type: 'hold'; framing: CameraFraming; motion: NonNullable<CameraKeyframe['holdMotion']>; destinationId: string };
 type RouteBlock = Span & { type: 'route'; route: RouteSegment };
 type HighlightBlock = Span & { type: 'highlight'; item: Highlight };
 type CalloutBlock = Span & { type: 'callout'; item: Callout };
@@ -37,7 +43,10 @@ function framing(destination: Destination, keyframe: CameraKeyframe): CameraFram
     return { center: [destination.lng, destination.lat], zoom: keyframe.zoom, pitch: keyframe.tilt, bearing: keyframe.bearing };
 }
 
-export function buildTimeline(trip: TripTiming & { highlights?: Highlight[]; callouts?: Callout[]; flowArrows?: FlowArrow[] }) {
+export function buildTimeline(
+    trip: TripTiming & { highlights?: Highlight[]; callouts?: Callout[]; flowArrows?: FlowArrow[] },
+    viewport: FlightViewport = { width: 640, height: 360 },
+) {
     const blocks: TimelineBlock[] = [];
     const cameraBlocks: (Flight | Hold)[] = [];
     let total = 0;
@@ -55,7 +64,11 @@ export function buildTimeline(trip: TripTiming & { highlights?: Highlight[]; cal
         if (flightSeconds > 0) {
             total += flightSeconds;
             const origin = previous ?? { center: target.center, zoom: 2, pitch: 0, bearing: 0 };
-            flight = { type: 'flight', start, end: total, from: origin, to: target, easing: keyframe.easing, destinationId: destination.id };
+            const profile = keyframe.easing === 'Smooth' ? 'cinematic' : keyframe.easing === 'Glide' ? 'glide' : keyframe.easing === 'Atlas' ? 'atlas' : undefined;
+            const arc: Flight['arc'] = profile && previous && (incoming?.travelMode === 'Fly' || incoming?.kind === 'Move')
+                ? { profile, cruise: cruiseZoom(origin, target, viewport, profile), final: index === trip.destinations.length - 1 }
+                : undefined;
+            flight = { type: 'flight', start, end: total, from: origin, to: target, easing: keyframe.easing, arc, destinationId: destination.id };
             blocks.push(flight);
             cameraBlocks.push(flight);
         }
@@ -65,7 +78,7 @@ export function buildTimeline(trip: TripTiming & { highlights?: Highlight[]; cal
             blocks.push(route);
         }
 
-        const hold: Hold = { type: 'hold', start: total, end: total + keyframe.holdSeconds, framing: target, destinationId: destination.id };
+        const hold: Hold = { type: 'hold', start: total, end: total + keyframe.holdSeconds, framing: target, motion: keyframe.holdMotion ?? 'none', destinationId: destination.id };
         total = hold.end;
         blocks.push(hold);
         if (hold.start < hold.end) cameraBlocks.push(hold);
@@ -88,7 +101,7 @@ export function buildTimeline(trip: TripTiming & { highlights?: Highlight[]; cal
         blocks.push(...highlights, ...callouts);
         blocks.sort((a, b) => a.start - b.start);
     }
-    return { blocks, cameraBlocks, stops, total, highlights, callouts, arrows };
+    return { blocks, cameraBlocks, stops, total: Math.round(total * 1e9) / 1e9, highlights, callouts, arrows };
 }
 
 export function linksRoute(arrow: FlowArrow, route: RouteSegment) {
@@ -107,45 +120,21 @@ export function changeOverlayTiming(window: OverlayTiming, edge: keyof OverlayTi
         : { startSeconds: window.startSeconds, endSeconds: Math.max(window.startSeconds, value) };
 }
 
-function unitVector([lng, lat]: Coordinate) {
-    const latitude = lat * Math.PI / 180;
-    const longitude = lng * Math.PI / 180;
-    return [Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)];
-}
-
-export function greatCirclePoint(from: Coordinate, to: Coordinate, progress: number): Coordinate {
-    if (progress <= 0) return from;
-    if (progress >= 1) return to;
-
-    const start = unitVector(from);
-    const end = unitVector(to);
-    const dot = start.reduce((sum, value, index) => sum + value * end[index], 0);
-    const tangent = end.map((value, index) => value - dot * start[index]);
-    const length = Math.hypot(...tangent);
-    const angle = Math.atan2(length, dot);
-    if (angle < 1e-9) return from;
-
-    // Choose the eastward great circle for antipodal points, as the route preview does.
-    const longitude = from[0] * Math.PI / 180;
-    const direction = length > 1e-9 ? tangent.map((value) => value / length) : [-Math.sin(longitude), Math.cos(longitude), 0];
-    const distance = angle * progress;
-    const [x, y, z] = start.map((value, index) => value * Math.cos(distance) + direction[index] * Math.sin(distance));
-    return [Math.atan2(y, x) * 180 / Math.PI, Math.atan2(z, Math.hypot(x, y)) * 180 / Math.PI];
-}
-
 export function cameraAtTime(trip: TripTiming, time: number, timeline = buildTimeline(trip)): CameraFraming | undefined {
     const block = timeline.cameraBlocks.find(({ end }) => end > Math.max(0, time));
-    if (!block) return timeline.stops.at(-1)?.hold.framing;
-    if (block.type === 'hold') return block.framing;
+    if (time >= timeline.total || !block) return timeline.stops.at(-1)?.hold.framing;
+    if (block.type === 'hold') return holdFrame(block.framing, block.motion, time - block.start, block.end - block.start);
 
-    const { start, end, from, to, easing } = block;
-    const progress = cameraEasings[easing]((Math.max(0, time) - start) / (end - start));
+    const { start, end, from, to, easing, arc } = block;
+    const fraction = Math.max(0, time - start) / (end - start);
+    if (arc) return cinematicFrame(from, to, fraction, arc.cruise, arc.profile, arc.final);
+    const progress = cameraEasings[easing](fraction);
     const interpolate = (a: number, b: number) => a + (b - a) * progress;
     return {
         center: greatCirclePoint(from.center, to.center, progress),
         zoom: interpolate(from.zoom, to.zoom),
         pitch: interpolate(from.pitch, to.pitch),
-        bearing: interpolate(from.bearing, to.bearing),
+        bearing: from.bearing + angularDelta(from.bearing, to.bearing) * progress,
     };
 }
 

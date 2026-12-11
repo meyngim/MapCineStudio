@@ -22,7 +22,9 @@ export type DestinationActions = {
 export type TravelMode = 'Fly' | 'Drive' | 'Walk' | 'Sail' | 'Transit';
 export type LineStyle = 'Solid' | 'Dashed' | 'Dotted';
 export type MovingIcon = 'plane' | 'car' | 'footprints' | 'ship' | 'train' | 'none';
-export type CameraEasing = 'Linear' | 'Ease In' | 'Ease Out' | 'Smooth' | 'Slow Push In' | 'Fast Dive';
+export type CameraEasing = 'Linear' | 'Ease In' | 'Ease Out' | 'Smooth' | 'Slow Push In' | 'Fast Dive' | 'Glide' | 'Atlas';
+
+export type HoldMotion = 'none' | 'float' | 'push' | 'orbit';
 
 export type CameraKeyframe = {
     destinationId: string;
@@ -30,6 +32,7 @@ export type CameraKeyframe = {
     tilt: number;
     bearing: number;
     holdSeconds: number;
+    holdMotion?: HoldMotion;
     flightSpeed: number;
     easing: CameraEasing;
 };

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { AudioLines, Check, CircleAlert, Download, LoaderCircle, X } from 'lucide-react';
 import type { Timeline } from '@/data/timeline';
+import { videoDimensions } from '@/data/video-frame';
 import type { StudioCameraHandle } from '@/hooks/use-camera-playback';
 import { exportFileName, exportProject, pickRecorderMimeType } from '@/lib/export-recorder';
 import type { ExportFrameRate, ExportQuality, ExportTrip } from '@/lib/export-recorder';
@@ -14,11 +15,12 @@ type ExportDialogProps = {
     trip: ExportTrip;
     timeline: Timeline;
     cameraRef: RefObject<StudioCameraHandle | null>;
-    aspectLabel: string;
+    aspect: { label: string; width: number; height: number };
+    composition: { width: number; height: number };
     title: string;
     narrationFilename?: string;
     getNarrationBlob: () => Blob | undefined;
-    onStopPlayback: () => void;
+    onExportingChange: (running: boolean) => void;
     onTimeChange?: (seconds: number) => void;
     onClose: () => void;
 };
@@ -78,7 +80,7 @@ function Toggle({ checked, disabled, onChange, label, hint, badge }: {
 }
 
 export default function ExportDialog({
-    trip, timeline, cameraRef, aspectLabel, title, narrationFilename, getNarrationBlob, onStopPlayback, onTimeChange, onClose,
+    trip, timeline, cameraRef, aspect, composition, title, narrationFilename, getNarrationBlob, onExportingChange, onTimeChange, onClose,
 }: ExportDialogProps) {
     const [quality, setQuality] = useState<ExportQuality>('1080p');
     const [frameRate, setFrameRate] = useState<ExportFrameRate>(30);
@@ -105,6 +107,7 @@ export default function ExportDialog({
     const recorder = useMemo(() => pickRecorderMimeType(), []);
     const total = timeline.total;
     const busy = status === 'exporting';
+    const dimensions = videoDimensions(aspect, quality);
 
     // The download URL is revoked when the dialog closes.
     useEffect(() => () => {
@@ -133,7 +136,7 @@ export default function ExportDialog({
             URL.revokeObjectURL(resultUrlRef.current);
             resultUrlRef.current = '';
         }
-        onStopPlayback();
+        onExportingChange(true);
         const controller = new AbortController();
         abortRef.current = controller;
         setError('');
@@ -146,6 +149,8 @@ export default function ExportDialog({
                 camera,
                 trip,
                 timeline,
+                composition,
+                dimensions,
                 narrationBlob: getNarrationBlob(),
                 options: { quality, frameRate, faster, hideWatermark: false },
                 signal: controller.signal,
@@ -169,6 +174,7 @@ export default function ExportDialog({
             }
         } finally {
             abortRef.current = undefined;
+            onExportingChange(false);
         }
     }
 
@@ -220,7 +226,7 @@ export default function ExportDialog({
                     <div>
                         <h2 className="font-display text-xl font-semibold">Export video</h2>
                         <p className="mt-1 text-sm text-white/60">
-                            {formatClock(total)} · {aspectLabel} · {narrationFilename ? 'with narration' : 'video only'}
+                            {formatClock(total)} · {aspect.label} · {dimensions.width} × {dimensions.height} · {narrationFilename ? 'with narration' : 'video only'}
                         </p>
                     </div>
                     <button

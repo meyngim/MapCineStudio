@@ -1,11 +1,10 @@
 import { Search, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { searchPlaces } from '@/data/map';
 import type { PlaceResult } from '@/data/map';
+import { combinePlaces, coordinateResult, searchLivePlaces, searchLocalPlaces } from '@/data/place-search';
 
 type PlaceSearchProps = {
-    // Focus the field on mount (the search opens in a popover); off elsewhere.
     autoFocus?: boolean;
     quickAdd?: boolean;
     placeholder?: string;
@@ -15,159 +14,197 @@ type PlaceSearchProps = {
     onAdd: (place: PlaceResult, name?: string) => void;
 };
 
-// The provider can return the same place twice under one name; the label
-// tells a city apart from a province of the same name.
+type SearchState = { results: PlaceResult[]; status: 'idle' | 'loading' | 'done' | 'unavailable' | 'invalid' };
+const idle: SearchState = { results: [], status: 'idle' };
+
 const typeLabels: Record<string, string> = {
-    city: 'City', state: 'Province', county: 'County', district: 'District',
-    country: 'Country', locality: 'Locality', street: 'Street', village: 'Village',
-    town: 'Town', suburb: 'Suburb', island: 'Island',
+    city: 'City / town', state: 'State / region', county: 'County', district: 'District',
+    country: 'Country / territory', locality: 'Locality', street: 'Street', village: 'Village',
+    town: 'Town', suburb: 'Suburb', island: 'Island', coordinates: 'Coordinates', airport: 'Airport',
 };
 
-function typeLabel(type?: string) {
+function labelType(type?: string) {
     if (!type) return '';
     return typeLabels[type] ?? type.charAt(0).toUpperCase() + type.slice(1);
 }
 
-export default function PlaceSearch({ autoFocus, quickAdd = false, placeholder = 'Search for a place', disabled, getCenter, onSelect, onAdd }: PlaceSearchProps) {
+export default function PlaceSearch({
+    autoFocus, quickAdd = false, placeholder = 'Find a place or enter coordinates', disabled, getCenter, onSelect, onAdd,
+}: PlaceSearchProps) {
     const [query, setQuery] = useState('');
-    const [results, setResults] = useState<PlaceResult[]>([]);
-    const [provider, setProvider] = useState('Photon');
-    const [message, setMessage] = useState('');
-    const request = useRef<AbortController | null>(null);
+    const [state, setState] = useState<SearchState>(idle);
+    const [composing, setComposing] = useState(false);
+    const [submitCount, setSubmitCount] = useState(0);
+    const submitQuery = useRef<string | null>(null);
     const input = useRef<HTMLInputElement>(null);
+    const list = useRef<HTMLUListElement>(null);
+    const hintId = useId();
+    const getSearchCenter = useEffectEvent(() => getCenter());
+    const term = query.trim();
 
-    useEffect(() => () => request.current?.abort(), []);
-
-    // The popover mounts this fresh each time it opens, so focusing on
-    // mount focuses the field exactly when the search opens.
     useEffect(() => {
         if (autoFocus) input.current?.focus();
-        // Runs once, on mount.
+        // Only on mount: typing or hovering another control should not move focus.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    function dismiss() {
-        request.current?.abort();
-        setResults([]);
-        setMessage('');
-    }
-
-    async function search(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const term = query.trim();
-        if (!term || disabled) return;
-
-        dismiss();
-        const controller = new AbortController();
-        request.current = controller;
-        setMessage('Searching…');
-
-        try {
-            const { places, provider } = await searchPlaces(term, getCenter(), controller.signal);
-            if (controller.signal.aborted) return;
-
-            setResults(places);
-            setProvider(provider);
-            setMessage(places.length ? `${places.length} places found.` : 'No places found. Try another name.');
-        } catch {
-            if (!controller.signal.aborted) setMessage('Place search is unavailable. Try again.');
+    useEffect(() => {
+        if (disabled || composing || !term) return;
+        const coordinates = coordinateResult(term);
+        if (coordinates) {
+            setState(coordinates === 'invalid' ? { results: [], status: 'invalid' } : { results: [coordinates], status: 'done' });
+            return;
         }
+        if (term.length < 2) return;
+
+        const request = new AbortController();
+        const explicitlySubmitted = submitQuery.current === term;
+        submitQuery.current = null;
+        setState({ results: [], status: 'loading' });
+        let local: PlaceResult[] = [];
+        let localReady = false;
+        let live: PlaceResult[] = [];
+        let liveReady = false;
+        let localDone = false;
+        let liveDone = false;
+
+        function update() {
+            if (request.signal.aborted) return;
+            const results = combinePlaces(term, local, live);
+            const finished = localDone && liveDone;
+            setState({
+                results,
+                status: !finished ? 'loading' : results.length || (localReady && (liveReady || term.length < 3)) ? 'done' : 'unavailable',
+            });
+        }
+
+        void searchLocalPlaces(term).then((results) => {
+            local = results;
+            localReady = true;
+        }).catch(() => { /* The live provider can still return results. */ }).finally(() => {
+            localDone = true;
+            update();
+        });
+
+        // Short queries use the local index. Wait for typing to settle before calling Photon.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        if (term.length < 3) {
+            liveDone = true;
+        } else {
+            timer = setTimeout(() => {
+                void searchLivePlaces(term, getSearchCenter(), request.signal).then((results) => {
+                    live = results;
+                    liveReady = true;
+                }).catch(() => { /* Keep showing available local matches. */ }).finally(() => {
+                    liveDone = true;
+                    update();
+                });
+            }, explicitlySubmitted ? 0 : 500);
+        }
+
+        return () => {
+            clearTimeout(timer);
+            request.abort();
+        };
+    }, [term, disabled, composing, submitCount]);
+
+    function clear() {
+        submitQuery.current = null;
+        setQuery('');
+        setState(idle);
     }
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (!term || disabled || composing) return;
+        submitQuery.current = term;
+        setSubmitCount((count) => count + 1);
+    }
+
+    function choose(place: PlaceResult, add: boolean) {
+        if (quickAdd) input.current?.focus();
+        clear();
+        if (add) onAdd(place, place.properties.name);
+        else onSelect(place);
+    }
+
+    const { results, status } = state;
+    const localShown = results.some(({ properties }) => properties.source === 'local');
+    const liveShown = results.some(({ properties }) => properties.source === 'live');
+    const feedback = results.length ? `${results.length} matching ${results.length === 1 ? 'place' : 'places'}.`
+        : status === 'loading' ? 'Searching…'
+        : status === 'invalid' ? 'Use latitude −90 to 90 and longitude −180 to 180.'
+        : status === 'unavailable' ? 'No local match. Live search is unavailable; try coordinates or pick on the map.'
+        : status === 'done' ? 'No matches. Try a nearby city, country, or coordinates.'
+        : term.length === 1 ? 'Type a little more to search.' : '';
 
     return (
-        <div
-            className="relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:flex-1"
-            onBlur={(event) => {
-                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) dismiss();
-            }}
-            onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                    dismiss();
-                    input.current?.focus();
-                }
-            }}
-        >
-            <form className="flex rounded-lg border border-white/15 bg-[#0D1512] focus-within:border-teal-400" role="search" onSubmit={search}>
+        <div className="relative w-full min-w-0 mc-place-search">
+            <form className="flex rounded-lg border border-white/15 bg-[#0D1512] focus-within:border-teal-400" role="search" onSubmit={submit}>
                 <input
                     ref={input}
                     type="search"
                     aria-label="Search for a place"
+                    aria-describedby={hintId}
                     placeholder={placeholder}
                     autoComplete="off"
                     disabled={disabled}
                     value={query}
+                    onCompositionStart={() => setComposing(true)}
+                    onCompositionEnd={() => setComposing(false)}
                     onChange={(event) => {
                         setQuery(event.target.value);
-                        dismiss();
+                        if (event.target.value.trim() !== term) setState(idle);
+                    }}
+                    onKeyDown={(event) => {
+                        if (event.key === 'ArrowDown' && results.length) {
+                            event.preventDefault();
+                            list.current?.querySelector<HTMLButtonElement>('button')?.focus();
+                        }
                     }}
                     className="min-w-0 flex-1 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-400"
                 />
-                <button
-                    type="submit"
-                    aria-label="Search places"
-                    disabled={disabled || !query.trim()}
-                    className="grid min-h-10 w-11 shrink-0 place-items-center text-teal-300 hover:bg-white/10 disabled:opacity-40"
-                >
-                    <Search size={18} />
+                {term && <button type="button" aria-label="Clear place search" onClick={() => { clear(); input.current?.focus(); }}
+                    className="grid w-8 shrink-0 place-items-center text-slate-300 hover:bg-white/10">
+                    <X size={16} aria-hidden="true" />
+                </button>}
+                <button type="submit" aria-label="Search places" disabled={disabled || !term}
+                    className="grid min-h-10 w-10 shrink-0 place-items-center rounded-r-lg text-teal-300 hover:bg-white/10 disabled:opacity-40">
+                    <Search size={18} aria-hidden="true" />
                 </button>
             </form>
-            <p role="status" className={message && !results.length ? 'mt-1 text-xs text-slate-300' : 'sr-only'}>
-                {message}
-            </p>
+            <p id={hintId} className="px-1 pt-1.5 text-xs text-slate-300">City, country, region, or lat, lng (e.g. 11.5564, 104.9282)</p>
+            <p role="status" className={feedback && !results.length ? 'px-1 py-1.5 text-xs text-slate-300' : 'sr-only'}>{feedback}</p>
             {results.length > 0 && (
-                <div className="absolute inset-x-0 top-full z-20 mt-2 rounded-lg border border-white/15 bg-[#12211C] shadow-xl">
-                    <div className="flex items-center justify-between px-3 py-1 text-xs text-slate-300">
-                        <span>Results by {provider} · <a className="underline" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></span>
-                        <button type="button" aria-label="Close search results" onClick={() => { dismiss(); input.current?.focus(); }} className="grid size-9 place-items-center rounded-lg hover:bg-white/10">
-                            <X size={16} />
-                        </button>
-                    </div>
-                    <ul aria-label="Search results" className="max-h-60 overflow-y-auto pb-1">
-                        {results.map((place, index) => {
-                            const { name, city, state, country, type } = place.properties;
-                            const [title, ...context] = [...new Set([name, city, state, country].filter(Boolean))];
-                            const label = typeLabel(type);
-                            const contextLine = label
-                                ? `${label}${context.length ? ` · ${context.join(', ')}` : ''}`
-                                : context.join(', ');
-                            // The accessible name carries the type too, so a
-                            // screen reader can tell same-named results apart.
-                            const accessibleName = [title ?? 'Unnamed place', label, ...context].filter(Boolean).join(', ');
+                <div className="mt-2 min-w-0 rounded-lg border border-white/15 bg-[#12211C]">
+                    <ul ref={list} aria-label="Search results" className="max-h-[min(14rem,32svh)] overflow-y-auto p-1">
+                        {results.map((place) => {
+                            const { name = 'Unnamed place', city, state, country, type, code } = place.properties;
+                            const location = [...new Set([city, state, country].filter((value) => value && value !== name))];
+                            const details = [labelType(type), code, ...location].filter(Boolean).join(' · ');
+                            const accessibleName = [name, details].filter(Boolean).join(', ');
 
                             return (
-                                <li key={index} className="flex items-center">
-                                    <button
-                                        type="button"
+                                <li key={`${name}-${place.geometry.coordinates.join(',')}-${type}`} className="flex items-center gap-1">
+                                    <button type="button"
                                         aria-label={quickAdd ? `Add ${accessibleName} as destination` : `Center map on ${accessibleName}`}
-                                        className="block min-w-0 flex-1 px-3 py-2 text-left text-sm wrap-break-word text-white hover:bg-white/10 focus-visible:bg-white/10"
-                                        onClick={() => {
-                                            if (quickAdd) onAdd(place, title);
-                                            else onSelect(place);
-                                            setQuery(quickAdd ? '' : title ?? query);
-                                            dismiss();
-                                            input.current?.focus();
-                                        }}
-                                    >
-                                        {title ?? 'Unnamed place'}
-                                        {contextLine && <span className="block text-xs text-slate-300">{contextLine}</span>}
+                                        className="block min-w-0 flex-1 rounded-md px-2 py-1.5 text-left text-sm wrap-break-word text-white hover:bg-white/10 focus-visible:bg-white/10"
+                                        onClick={() => choose(place, quickAdd)}>
+                                        {name}
+                                        {details && <span className="block text-xs text-slate-300">{details}</span>}
                                     </button>
-                                    {!quickAdd && <button
-                                        type="button"
-                                        aria-label={`Add ${accessibleName} as destination`}
-                                        className="mr-2 min-h-9 shrink-0 rounded-md border border-teal-400/40 px-2 text-xs font-semibold text-teal-200 hover:bg-teal-400/15"
-                                        onClick={() => {
-                                            onAdd(place, title);
-                                            setQuery(title ?? query);
-                                            dismiss();
-                                            input.current?.focus();
-                                        }}
-                                    >
-                                        Add
-                                    </button>}
+                                    {!quickAdd && <button type="button" aria-label={`Add ${accessibleName} as destination`}
+                                        className="mr-1 min-h-9 shrink-0 rounded-md border border-teal-400/40 px-2 text-xs font-semibold text-teal-200 hover:bg-teal-400/15"
+                                        onClick={() => choose(place, true)}>Add</button>}
                                 </li>
                             );
                         })}
                     </ul>
+                    {(localShown || liveShown) && <div className="border-t border-white/15 px-2 py-1 text-xs text-slate-300">
+                        {localShown && <a className="underline" href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a>}
+                        {localShown && liveShown && ' · '}
+                        {liveShown && <>Photon · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a></>}
+                    </div>}
                 </div>
             )}
         </div>

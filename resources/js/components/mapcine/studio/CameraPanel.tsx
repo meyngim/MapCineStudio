@@ -1,9 +1,13 @@
-import { ChevronLeft, ChevronRight, Play, Square } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Play, Square } from 'lucide-react';
 import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { cameraLimits, cameraPresets } from '@/data/camera-presets';
 import type { CameraPresetId } from '@/data/camera-presets';
-import type { CameraKeyframe, Destination, KeyframeChanges } from '@/types/project';
+import type { CameraEasing, CameraKeyframe, Destination, HoldMotion, KeyframeChanges } from '@/types/project';
 import EasingPicker from './EasingPicker';
+import { holdMotions } from '@/data/hold-motion';
+import { tripCameraPresets } from '@/data/trip-pacing';
+import type { TripCameraPresetId, TripCameraStyle } from '@/data/trip-pacing';
 
 const framingFields = [
     { key: 'zoom', label: 'Zoom' },
@@ -26,7 +30,19 @@ type CameraPanelProps = {
     playbackError: boolean;
     onSelect: (id: string) => void;
     onChange: (changes: KeyframeChanges) => void;
+    flightLabel?: string;
+    flightCount: number;
+    allFlightEasing?: CameraEasing;
+    onFlightEasing: (easing: CameraEasing, all: boolean) => void;
+    onHoldMotion: (motion: HoldMotion) => void;
+    onPreviewMotion: (kind: 'flight' | 'hold') => void;
     onPreset: (preset: CameraPresetId) => void;
+    onTripPreset: (preset: TripCameraPresetId) => void;
+    tripCameraStyle?: TripCameraStyle;
+    duration: number;
+    durationBounds: { min: number; max: number };
+    hasNarration: boolean;
+    onDuration: (duration: number) => void;
     onEarthZoom: (enabled: boolean) => void;
     onPlay: () => void;
     onStop: () => void;
@@ -34,11 +50,35 @@ type CameraPanelProps = {
 
 export default function CameraPanel({
     destinations, selected, earthZoomOpening, playing, playbackError, onSelect, onChange, onPreset, onEarthZoom, onPlay, onStop,
+    onTripPreset, tripCameraStyle, duration, durationBounds, hasNarration, onDuration,
+    flightLabel, flightCount, allFlightEasing, onFlightEasing, onHoldMotion, onPreviewMotion,
 }: CameraPanelProps) {
+    const [durationDraft, setDurationDraft] = useState<string>();
+    const [tripStatus, setTripStatus] = useState('');
     const [preset, setPreset] = useState<CameraPresetId | ''>('');
     const [draft, setDraft] = useState<{ id: string; field: NumberField; value: string }>();
     const index = destinations.findIndex(({ id }) => id === selected?.destinationId);
     const arrowClass = 'grid size-8 shrink-0 place-items-center rounded-md border border-white/15 hover:bg-white/10 disabled:opacity-35';
+
+    function applyTripStyle(id: TripCameraPresetId) {
+        setPreset('');
+        setDurationDraft(undefined);
+        setTripStatus('');
+        onTripPreset(id);
+    }
+
+    function applyDuration(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (durationDraft === undefined || durationDraft.trim() === '') return;
+        const seconds = Number(durationDraft);
+        if (!Number.isFinite(seconds) || seconds < durationBounds.min || seconds > durationBounds.max) {
+            setTripStatus(`Choose a duration between ${durationBounds.min} and ${durationBounds.max} seconds.`);
+            return;
+        }
+        onDuration(seconds);
+        setDurationDraft(undefined);
+        setTripStatus(`Trip duration set to ${seconds} seconds.`);
+    }
 
     function numberInput(keyframe: CameraKeyframe, field: NumberField, label: string, className: string) {
         const limits = cameraLimits[field];
@@ -71,9 +111,48 @@ export default function CameraPanel({
     return (
         <section aria-label="Camera keyframes" className="min-w-0 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
             <h2 className="mb-2 font-display text-sm font-semibold">Camera</h2>
+            {destinations.length > 1 && (
+                <div className="mc-trip-camera">
+                    <h3>Whole trip</h3>
+                    <p>Choose a starting style. You can still adjust Zoom, Tilt, and Bearing at each stop.</p>
+                    <div className="mc-trip-presets" aria-label="Trip camera presets" role="group">
+                        {tripCameraPresets.map(({ id, name, hint }) => {
+                            const active = tripCameraStyle?.id === id;
+                            return (
+                                <button key={id} type="button" disabled={playing} aria-pressed={active}
+                                    onClick={() => { if (!active) applyTripStyle(id); }}>
+                                    <span className="mc-trip-preset-heading">
+                                        <span>{name}</span>
+                                        {active && <span className="mc-trip-preset-applied"><Check size={12} aria-hidden="true" /> Applied</span>}
+                                    </span>
+                                    <small>{hint}</small>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    {tripCameraStyle?.customizedStops.length ? (
+                        <div className="mc-trip-style-edits">
+                            <p>{tripCameraStyle.customizedStops.length === 1 ? '1 stop customized' : `${tripCameraStyle.customizedStops.length} stops customized`}.</p>
+                            <button type="button" disabled={playing} onClick={() => applyTripStyle(tripCameraStyle.id)} title="Restore preset framing, easing, and timing">Reapply preset</button>
+                        </div>
+                    ) : null}
+                    <form onSubmit={applyDuration}>
+                        <label htmlFor="mc-trip-total">Total duration (s)</label>
+                        <div className="mc-trip-duration">
+                            <input id="mc-trip-total" type="number" step="any" disabled={playing}
+                                min={durationBounds.min} max={durationBounds.max}
+                                value={durationDraft ?? Number(duration.toFixed(1))}
+                                onChange={(event) => setDurationDraft(event.currentTarget.value)} />
+                            <button type="submit" disabled={playing || durationDraft === undefined}>Apply</button>
+                        </div>
+                    </form>
+                    <p>Range: {durationBounds.min}–{durationBounds.max} s. {hasNarration ? 'Audio and text cues keep their timestamps.' : 'Flight times and holds rebalance together.'}</p>
+                    {tripStatus && <p role="status">{tripStatus}</p>}
+                </div>
+            )}
             <fieldset disabled={playing} className="min-w-0 space-y-3 disabled:opacity-60">
                 <label className="grid gap-1 text-xs font-medium">
-                    Camera preset
+                    Classic keyframe preset
                     <select
                         className={fieldClass}
                         value={preset}
@@ -109,6 +188,7 @@ export default function CameraPanel({
                                 </button>
                             </div>
                         </div>
+                        {tripCameraStyle?.customizedStops.includes(selected.destinationId) && <p className="mc-trip-stop-custom">This stop has custom camera settings.</p>}
                         {framingFields.map(({ key, label }) => (
                             <div key={key} className="mc-camera-range">
                                 <span className="text-xs font-medium">{label}</span>
@@ -135,7 +215,29 @@ export default function CameraPanel({
                                 </label>
                             ))}
                         </div>
-                        <EasingPicker value={selected.easing} onChange={(easing) => { setPreset(''); onChange({ easing }); }} />
+                        <EasingPicker
+                            value={selected.easing}
+                            allValue={allFlightEasing}
+                            flightLabel={flightLabel}
+                            count={flightCount}
+                            onChange={(easing, all) => { setPreset(''); onFlightEasing(easing, all); }}
+                            onPreview={() => onPreviewMotion('flight')}
+                        />
+                        <fieldset className="mc-camera-motion">
+                            <legend>Hold motion</legend>
+                            <label htmlFor="mc-hold-motion">Style at this stop</label>
+                            <select id="mc-hold-motion" className={`${fieldClass} w-full`}
+                                value={selected.holdMotion ?? 'none'}
+                                onChange={(event) => onHoldMotion(event.currentTarget.value as HoldMotion)}>
+                                {holdMotions.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                            </select>
+                            <p>{selected.holdSeconds > 0
+                                ? holdMotions.find(({ id }) => id === (selected.holdMotion ?? 'none'))?.hint
+                                : 'Set Hold (s) above zero to preview motion.'}</p>
+                            <button type="button" className="mc-motion-preview" disabled={selected.holdSeconds <= 0} onClick={() => onPreviewMotion('hold')}>
+                                <Play size={14} aria-hidden="true" /> Preview hold
+                            </button>
+                        </fieldset>
                     </>
                 ) : (
                     <p className="text-sm text-slate-300">Add a destination to frame your first stop.</p>

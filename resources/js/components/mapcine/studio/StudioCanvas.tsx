@@ -6,6 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { fitComposition } from '@/data/video-frame';
 import { findAdminArea } from '@/data/boundaries';
 import { cameraLimits } from '@/data/camera-presets';
 import { aspectRatios, formatCoordinates, initialCamera, placeZoom } from '@/data/map';
@@ -48,6 +49,7 @@ type StudioCanvasProps = {
     // The aspect ratio lives on the page (export needs the same shape).
     aspect: (typeof aspectRatios)[number];
     onAspectChange: (aspect: (typeof aspectRatios)[number]) => void;
+    frame: { width: number; height: number };
     theme: BuiltInTheme;
     themeOptions: BuiltInTheme[];
     themeLayers: ThemeLayers;
@@ -73,13 +75,18 @@ type StudioCanvasProps = {
 
 export default function StudioCanvas({
     destinations, destinationActions, routePreview, mode, onModeChange, onRouteSelect, cameraRef, playing, time, story,
-    theme, themeOptions, themeLayers, labelLanguage, onThemeChange, onTerrainError, aspect, onAspectChange,
+    theme, themeOptions, themeLayers, labelLanguage, onThemeChange, onTerrainError, aspect, onAspectChange, frame,
 }: StudioCanvasProps) {
     const [ready, setReady] = useState(false);
+    const [pickingStops, setPickingStops] = useState(false);
+    const [holdingShortcut, setHoldingShortcut] = useState(false);
+    const canPickStops = ready && !playing && !story.interaction;
+    const isPicking = canPickStops && (pickingStops || holdingShortcut);
     const credits = useRef<HTMLDivElement>(null);
     const [mapError, setMapError] = useState('');
     const [pinElements, setPinElements] = useState<Record<string, HTMLElement>>({});
     const [areaStatus, setAreaStatus] = useState('');
+    const picture = useRef<HTMLDivElement>(null);
     const container = useRef<HTMLDivElement>(null);
     const map = useRef<MapLibreMap | null>(null);
     const renderTheme = useRef<ReturnType<typeof createThemeRenderer> | null>(null);
@@ -87,7 +94,33 @@ export default function StudioCanvas({
     const areaRequest = useRef<AbortController | null>(null);
     useCameraPlayback(map, cameraRef);
 
+    useEffect(() => {
+        const clear = () => setHoldingShortcut(false);
+        function onKeyDown(event: KeyboardEvent) {
+            if (event.key !== 'Alt' || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+            setHoldingShortcut(true);
+        }
+        function onKeyUp(event: KeyboardEvent) {
+            if (event.key === 'Alt' || !event.altKey) clear();
+        }
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('keyup', onKeyUp);
+        window.addEventListener('blur', clear);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('keyup', onKeyUp);
+            window.removeEventListener('blur', clear);
+        };
+    }, []);
+
+    function addMapStop(point: DestinationDraft) {
+        destinationActions.add(point);
+        setAreaStatus(`Stop ${destinations.length + 1} added.`);
+    }
+
     const handleMapClick = useEffectEvent(async ({ lngLat, point, target, originalEvent }: MapMouseEvent) => {
+        if (playing) return;
         const { lng, lat } = lngLat.wrap();
         areaRequest.current?.abort();
         if (story.interaction) {
@@ -108,6 +141,11 @@ export default function StudioCanvas({
             return;
         }
 
+        if (pickingStops || originalEvent.altKey) {
+            if (originalEvent.detail <= 1) addMapStop({ lng, lat, zoom: target.getZoom() });
+            return;
+        }
+
         const layers = routeLayers.filter((layer) => target.getLayer(layer));
         const hit = layers.length && target.queryRenderedFeatures(
             [[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]],
@@ -118,10 +156,7 @@ export default function StudioCanvas({
             return;
         }
 
-        if (mode === 'Pin') {
-            destinationActions.add({ lng, lat, zoom: target.getZoom() });
-            return;
-        }
+        if (mode === 'Pin') return;
 
         const coordinates = formatCoordinates(lng, lat);
         const controller = new AbortController();
@@ -191,6 +226,8 @@ export default function StudioCanvas({
                 container: element,
                 style,
                 attributionControl: false,
+                // Only an intentional change of video format alters the map's logical size.
+                trackResize: false,
                 dragRotate: true,
                 touchPitch: true,
                 // Export draws this canvas into a recording canvas, which
@@ -283,7 +320,7 @@ export default function StudioCanvas({
             let marker = markers.current.get(id);
             if (!marker) {
                 const element = document.createElement('div');
-                element.className = 'pointer-events-none drop-shadow-md';
+                element.className = 'mc-itinerary-marker pointer-events-none drop-shadow-md';
                 element.setAttribute('aria-hidden', 'true');
                 marker = new Marker({ element, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(instance);
                 markers.current.set(id, marker);
@@ -318,31 +355,41 @@ export default function StudioCanvas({
         map.current?.fitBounds(bounds, { padding: 34, maxZoom: 13, duration: 1300 });
     }
 
-    // Resizing the editor divider changes the map's DOM size, not the window.
-    useEffect(() => {
-        if (!ready || !container.current) return;
-        let frame = 0;
-        const observer = new ResizeObserver(() => {
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => map.current?.resize());
-        });
-        observer.observe(container.current);
-        return () => {
-            observer.disconnect();
-            cancelAnimationFrame(frame);
+    // Scale the entire composition, including labels and markers. Using the
+    // visible box as the map viewport would change the crop at the same zoom.
+    const { width, height } = frame;
+    useLayoutEffect(() => {
+        const element = picture.current;
+        if (!element) return;
+        const fit = () => {
+            const scale = fitComposition({ width, height }, element.getBoundingClientRect());
+            element.style.setProperty('--mc-preview-scale', String(scale));
         };
-    }, [ready]);
+        fit();
+        const observer = new ResizeObserver(fit);
+        observer.observe(element);
+        map.current?.resize();
+        return () => observer.disconnect();
+    }, [width, height]);
 
     const ratio = aspect.width / aspect.height;
 
     return (
         <section className="mc-canvas-section relative min-w-0" aria-label="Map canvas" onKeyDown={(event) => {
-            if (!story.interaction?.drawing || event.target !== map.current?.getCanvas()) return;
-            if (event.key === 'Enter') {
+            const instance = map.current;
+            if (event.key === 'Escape' && pickingStops && !story.interaction) setPickingStops(false);
+            if (!instance || event.target !== instance.getCanvas()) return;
+            if (story.interaction?.drawing) {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    story.onFinish();
+                }
+                if (event.key === 'Escape') story.onCancel();
+            } else if (event.key === 'Enter' && isPicking) {
                 event.preventDefault();
-                story.onFinish();
+                const { lng, lat } = instance.getCenter().wrap();
+                addMapStop({ lng, lat, zoom: instance.getZoom() });
             }
-            if (event.key === 'Escape') story.onCancel();
         }}>
             <div className="mc-controls-row">
                 <div className="mc-floating">
@@ -352,7 +399,7 @@ export default function StudioCanvas({
                         themeOptions={themeOptions}
                         onThemeChange={onThemeChange}
                         mode={mode}
-                        onModeChange={onModeChange}
+                        onModeChange={(next) => { onModeChange(next); setPickingStops(next === 'Pin'); }}
                         hideMode={!!story.interaction}
                         aspect={aspect}
                         onAspectChange={onAspectChange}
@@ -361,6 +408,17 @@ export default function StudioCanvas({
                         getSearchCenter={() => map.current?.getCenter().wrap()}
                     />
                 </div>
+                <button
+                    type="button"
+                    className="mc-pick-stops"
+                    aria-pressed={pickingStops && canPickStops}
+                    title="Click to toggle, or hold Alt (Option) and click the map"
+                    disabled={!canPickStops}
+                    onClick={() => { setAreaStatus(''); setPickingStops((current) => !current); }}
+                >
+                    <MapPin size={16} aria-hidden="true" />
+                    <span>{isPicking ? `Pick stop ${destinations.length + 1}` : 'Pick stops'}</span>
+                </button>
                 <div className="mc-navigator" role="group" aria-label="Map navigator">
                         {cameraControls.map(({ label, icon: Icon, apply }) => (
                             <button key={label} type="button" aria-label={label} data-tooltip={label}
@@ -375,12 +433,11 @@ export default function StudioCanvas({
                     {/* The height cap keeps the timeline's PlayBar, ruler, and first
                         lane visible at 1280×720 without scrolling the page. */}
                     <div
+                        ref={picture}
                         className="mc-map-picture relative isolate overflow-hidden rounded-lg bg-[#182c24] ring-1 ring-white/15"
                         style={{ aspectRatio: ratio, "--mc-ratio": ratio } as CSSProperties}
                     >
-                        <div className="absolute inset-0">
-                            <div ref={container} className="h-full w-full" />
-                        </div>
+                        <div ref={container} className="mc-pick-surface mc-video-composition" style={{ width, height }} data-picking={isPicking} />
                         {(mapError || !ready) && (
                             <p role="status" className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 text-center text-sm text-slate-200">
                                 {mapError || 'Loading map…'}
@@ -393,13 +450,16 @@ export default function StudioCanvas({
                 {destinations.map(({ id, name }, index) => pinElements[id] && createPortal(
                     <span className="relative block text-teal-700" title={name}>
                         <MapPin size={34} fill="#99f6e4" strokeWidth={1.7} />
-                        <span className="absolute inset-x-0 top-[4px] text-center text-xs font-bold text-[#0D1512]">{index + 1}</span>
+                        <span className="absolute inset-x-0 top-[4px] text-center text-xs font-bold tabular-nums text-[#0D1512]">{index + 1}</span>
                     </span>, pinElements[id], id,
                 ))}
                 <StoryMarkers map={map} pins={story.pins} callouts={story.callouts} destinations={destinations} draft={story.draft}
                     shape={story.shape} previewId={story.previewId} time={time} onVertex={story.onVertex} />
-                <div data-active={Boolean(story.interaction || areaStatus || mode !== "Pin")} className="mc-map-footer flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                    <p>{story.interaction?.hint ?? `Drag to pan · Scroll or pinch to zoom · ${mode === 'Pin' ? 'Click or tap to add a destination' : `Click or tap to select a ${mode.toLowerCase()}`}`}</p>
+                <div data-active={Boolean(story.interaction || areaStatus || mode !== 'Pin' || isPicking)} className="mc-map-footer flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                    <p>{story.interaction?.hint ?? (isPicking
+                        ? `Drag to pan · Click or tap to add stop ${destinations.length + 1}`
+                        : mode === 'Pin' ? 'Drag to pan · Hold Alt (Option) and click to add a stop'
+                        : `Click or tap to select a ${mode.toLowerCase()}`)}</p>
                     <p role="status">
                         {areaStatus || `${destinations.length} ${destinations.length === 1 ? 'destination' : 'destinations'}`}
                     </p>
