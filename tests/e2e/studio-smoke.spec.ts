@@ -63,3 +63,25 @@ test('a project survives a reload and the start screen stays away', async ({ pag
     await expect(stopsList(page)).toHaveCount(1);
     await expect(page.getByTestId('start-screen')).toHaveCount(0);
 });
+
+test('the getting-started strip tracks progress and can be hidden for good', async ({ page }) => {
+    await page.goto('/studio');
+    await expect(page.getByTestId('guide-strip')).toHaveCount(0); // the start screen is up
+
+    await addPlaceByCoordinates(page, '11.5564, 104.9282', 'Where to first?');
+    const guide = page.getByTestId('guide-strip');
+    await expect(guide).toBeVisible();
+    await expect(guide.getByRole('button', { name: /Step 1: Add places$/ })).toBeVisible();
+
+    await addPlaceByCoordinates(page, '35.6762, 139.6503', 'Search for a place');
+    await expect(guide.getByRole('button', { name: 'Step 1: Add places, done' })).toBeVisible();
+
+    await guide.getByRole('button', { name: /Step 2: Pick a look/ }).click();
+    await expect(guide.getByRole('button', { name: 'Step 2: Pick a look, done' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Map appearance' })).toBeVisible();
+
+    await guide.getByRole('button', { name: 'Hide getting started steps' }).click();
+    await expect(guide).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('guide-strip')).toHaveCount(0);
+});

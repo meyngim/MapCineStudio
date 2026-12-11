@@ -10,6 +10,7 @@ import RoutePanel from '@/components/mapcine/studio/RoutePanel';
 import StudioCanvas from '@/components/mapcine/studio/StudioCanvas';
 import StudioShell from '@/components/mapcine/studio/StudioShell';
 import StartScreen from '@/components/mapcine/studio/StartScreen';
+import GuideStrip from '@/components/mapcine/studio/GuideStrip';
 import PlaceSearch from '@/components/mapcine/studio/PlaceSearch';
 import StudioTimeline from '@/components/mapcine/studio/StudioTimeline';
 import type { TimelineSelection } from '@/components/mapcine/studio/StudioTimeline';
@@ -62,6 +63,10 @@ export default function Studio() {
     const [exporting, setExporting] = useState(false);
     const composition = useMemo(() => compositionSize(aspect), [aspect]);
     const [exportOpen, setExportOpen] = useState(false);
+    // Getting-started progress: which later steps the user has tried this session.
+    const [lookOpened, setLookOpened] = useState(false);
+    const [hasPlayed, setHasPlayed] = useState(false);
+    const [hasOpenedExport, setHasOpenedExport] = useState(false);
     const [panelsCollapsed, setPanelsCollapsed] = useState(false);
     const [searchRequest, setSearchRequest] = useState(0);
     const {
@@ -158,6 +163,7 @@ export default function Studio() {
 
     function selectTool(tool: StudioToolId) {
         setPanelsCollapsed(false);
+        if (tool === 'theme' || tool === 'camera') setLookOpened(true);
         if (tool !== 'camera') camera.current?.stop();
         if (tool !== activeTool) story.closeTool();
         if (tool !== 'theme') clearThemePreview();
@@ -250,6 +256,27 @@ export default function Studio() {
     // The start screen owns the search box while the project is empty, so the
     // sidebar does not show a second, identical one.
     const showStartScreen = hydrated && !templatePreview && !exporting && destinations.length === 0;
+
+    // The last guide step previews first, then opens export once it has played.
+    useEffect(() => { if (playing) setHasPlayed(true); }, [playing]);
+    function finishStep() {
+        if (!hasPlayed) {
+            togglePreview();
+            return;
+        }
+        setHasOpenedExport(true);
+        setExportOpen(true);
+    }
+    const guide = !showStartScreen && !templatePreview && hydrated ? (
+        <GuideStrip
+            placesDone={destinations.length >= 2}
+            styleDone={lookOpened}
+            finishDone={hasOpenedExport}
+            onPlaces={requestSearch}
+            onStyle={() => selectTool('theme')}
+            onFinish={finishStep}
+        />
+    ) : undefined;
 
     const inspector = (
         <>
@@ -400,7 +427,7 @@ export default function Studio() {
                 onUndo={history.undo}
                 onRedo={history.redo}
                 onTemplateLoaded={(id) => { if (id === poipetTemplateId) setTracksExpanded(true); }}
-                onExport={() => setExportOpen(true)}
+                onExport={() => { setHasOpenedExport(true); setExportOpen(true); }}
                 canExport={timeline.total > 0}
                 playing={playing}
                 canPreview={timeline.total > 0}
@@ -408,7 +435,7 @@ export default function Studio() {
             />
             <StudioShell tool={activeTool} stopCount={destinations.length} collapsed={panelsCollapsed} tracksExpanded={tracksExpanded}
                 onCollapse={() => setPanelsCollapsed((collapsed) => !collapsed)}
-                onTool={selectTool} onBack={backToItinerary} onSearch={requestSearch} inspector={inspector} canvas={canvas} overlay={startScreen} timeline={timelineEditor} />
+                onTool={selectTool} onBack={backToItinerary} onSearch={requestSearch} inspector={inspector} canvas={canvas} overlay={<>{startScreen}{guide}</>} timeline={timelineEditor} />
             {exportOpen ? (
                 <ExportDialog
                     trip={trip}
