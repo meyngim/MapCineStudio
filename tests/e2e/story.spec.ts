@@ -87,7 +87,7 @@ test('the title card is painted at the start of the video', async ({ page }) => 
     await page.keyboard.press('Home');
     await expect(painted(page)).toHaveAttribute('data-painted', /\btitle\b/);
     // Undo removes the music in one step, and the title card stays.
-    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('group', { name: 'Edit history' }).getByRole('button', { name: 'Undo' }).click();
     await tool(page, 'Music').click();
     await expect(page.getByRole('radio', { name: 'No music' })).toHaveAttribute('aria-checked', 'true');
     await expect(painted(page)).toHaveAttribute('data-painted', /\btitle\b/);

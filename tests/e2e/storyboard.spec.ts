@@ -99,7 +99,7 @@ test('duplicate and delete from the storyboard, and undo brings a deleted scene 
     await sceneButton(page, 4).click();
     await strip(page).getByRole('button', { name: 'Delete scene 4' }).click();
     await expect(strip(page).locator('[data-scene-card]')).toHaveCount(3);
-    await page.getByRole('button', { name: 'Undo' }).click();
+    await page.getByRole('group', { name: 'Edit history' }).getByRole('button', { name: 'Undo' }).click();
     await expect(strip(page).locator('[data-scene-card]')).toHaveCount(4);
 });
 

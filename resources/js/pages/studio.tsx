@@ -514,6 +514,7 @@ export default function Studio() {
                 canPreview={timeline.total > 0}
                 onPreview={togglePreview}
                 onShowShortcuts={() => setShortcutsOpen(true)}
+                onShowTool={(tool) => { setPanelsCollapsed(false); selectTool(tool); }}
             />
             <StudioShell tool={activeTool} stopCount={destinations.length} collapsed={panelsCollapsed} tracksExpanded={tracksExpanded}
                 onCollapse={() => setPanelsCollapsed((collapsed) => !collapsed)}

@@ -2,6 +2,7 @@ import { ArrowLeft, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useUiText } from '@/stores/editor-preferences';
+import { OneTimeTip, UndoToast } from './StudioHelp';
 import StudioToolbar from './StudioToolbar';
 import type { StudioToolId } from './StudioToolbar';
 import './studio.css';
@@ -135,10 +136,12 @@ export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded
                     </div>
                     <div ref={panelScroll} className="mc-inspector-content">
                         {places && !stopCount && <p className="mc-inspector-hint">Add a place, then add a second one and MapCine animates the trip between them.</p>}
+                        {stopCount > 0 && <OneTimeTip tool={tool} />}
                         {inspector}
                     </div>
                 </section>
             </aside>
+            <UndoToast />
         </main>
     );
 }

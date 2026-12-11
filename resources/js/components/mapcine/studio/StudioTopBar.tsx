@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, CircleAlert, Download, Eye, Keyboard, LayoutTemplate, LoaderCircle, Pause, Redo2, Undo2 } from 'lucide-react';
+import { ArrowLeft, CircleAlert, CircleHelp, Download, Eye, Keyboard, LayoutTemplate, LoaderCircle, Pause, Redo2, Undo2 } from 'lucide-react';
 import type { LabelLanguage } from '@/data/themes';
 import { useUiText } from '@/stores/editor-preferences';
 import { useStudioStore } from '@/stores/studio-store';
+import { HelpDialog } from './StudioHelp';
 import StudioSettings from './StudioSettings';
+import type { StudioToolId } from './StudioToolbar';
 import TemplatesPicker from './TemplatesPicker';
 import './studio-top-bar.css';
 
@@ -32,12 +34,13 @@ type StudioTopBarProps = {
     canPreview: boolean;
     onPreview: () => void;
     onShowShortcuts: () => void;
+    onShowTool: (tool: StudioToolId) => void;
 };
 
 export default function StudioTopBar({
     alternateDraft, showLocalDraft, showPreviousDraft, templatePreview = false, appearance = 'light',
     onToggleAppearance, language, onLanguageChange, canUndo, canRedo, onUndo, onRedo,
-    onTemplateLoaded, onExport, canExport, playing, canPreview, onPreview, onShowShortcuts,
+    onTemplateLoaded, onExport, canExport, playing, canPreview, onPreview, onShowShortcuts, onShowTool,
 }: StudioTopBarProps) {
     const title = useStudioStore((state) => state.title);
     const setTitle = useStudioStore((state) => state.setTitle);
@@ -45,6 +48,7 @@ export default function StudioTopBar({
     const saveStatus = useStudioStore((state) => state.saveStatus);
     const saveProject = useStudioStore((state) => state.saveProject);
     const [templatesOpen, setTemplatesOpen] = useState(false);
+    const [helpOpen, setHelpOpen] = useState(false);
     const header = useRef<HTMLElement>(null);
     const t = useUiText();
 
@@ -147,8 +151,12 @@ export default function StudioTopBar({
                         <Redo2 className="size-4" aria-hidden="true" />
                     </button>
                 </div>
+                <button type="button" aria-label={t('Help')} title={t('Help')} onClick={() => setHelpOpen(true)} className="mc-settings-trigger">
+                    <CircleHelp className="size-4" aria-hidden="true" />
+                </button>
+                {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} onShowTool={onShowTool} onShowShortcuts={onShowShortcuts} />}
                 <button type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={onShowShortcuts}
-                    aria-keyshortcuts="?" className="mc-settings-trigger">
+                    aria-keyshortcuts="?" className="mc-settings-trigger mc-shortcuts-trigger">
                     <Keyboard className="size-4" aria-hidden="true" />
                 </button>
                 <StudioSettings appearance={appearance} onToggleAppearance={onToggleAppearance}

@@ -43,6 +43,7 @@ export const khmerStrings: Record<string, string> = {
     Preview: 'មើលជាមុន',
     Pause: 'ផ្អាក',
     Export: 'នាំចេញ',
+    Help: 'ជំនួយ',
     'Saved in this browser': 'បានរក្សាទុកក្នុងកម្មវិធីរុករកនេះ',
     'Saved to your account': 'បានរក្សាទុកក្នុងគណនីរបស់អ្នក',
     'Not saved yet': 'មិនទាន់រក្សាទុក',

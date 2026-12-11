@@ -622,3 +622,31 @@
 @media (min-width: 1024px) {
     .mc-studio:lang(km) .mc-tool-rail button { font-size: .72rem; }
 }
+
+/* V7: one-time tips at the top of a tool's panel. */
+.mc-studio .mc-tip {
+    display: grid; grid-template-columns: auto 1fr; gap: .25rem .5rem; align-items: start; margin-bottom: .6rem;
+    padding: .6rem .7rem; border: 1px solid var(--mc-selection); border-radius: 10px; background: var(--mc-mint); color: var(--mc-ink);
+    font-size: .8rem; line-height: 1.45;
+}
+.mc-studio .mc-tip > svg { margin-top: .15rem; color: var(--mc-accent); }
+.mc-studio .mc-tip p { margin: 0; }
+.mc-studio .mc-tip button {
+    grid-column: 2; justify-self: start; padding: .2rem .6rem; border: 1px solid var(--mc-line); border-radius: 7px;
+    background: var(--mc-card); color: var(--mc-ink); font-size: .75rem; font-weight: 650; cursor: pointer;
+}
+.mc-studio .mc-tip button:hover { background: var(--mc-field); }
+
+/* V7: "Removed … · Undo" after something is deleted. */
+.mc-studio .mc-undo-toast-region { position: fixed; left: 50%; bottom: 1.25rem; z-index: 45; transform: translateX(-50%); pointer-events: none; }
+.mc-studio .mc-undo-toast {
+    display: flex; align-items: center; gap: .6rem; max-width: min(92vw, 30rem); padding: .5rem .5rem .5rem .9rem;
+    border-radius: 12px; background: #13211d; color: #f4faf8; box-shadow: 0 10px 30px #0a1f1a55; font-size: .85rem; pointer-events: auto;
+}
+.mc-studio .mc-undo-toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-studio .mc-undo-toast button { flex: none; border: 0; background: transparent; color: #5eead4; font-weight: 700; cursor: pointer; padding: .3rem .5rem; border-radius: 8px; }
+.mc-studio .mc-undo-toast button:hover { background: #ffffff14; }
+.mc-studio .mc-undo-toast .mc-undo-toast-close { color: #ffffffb3; display: grid; place-items: center; }
+@media (max-width: 680px) {
+    .mc-studio .mc-shortcuts-trigger { display: none; }
+}
