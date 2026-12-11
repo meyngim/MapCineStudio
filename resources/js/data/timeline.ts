@@ -154,6 +154,26 @@ export function nearestMarker(time: number, markers: NarrationMarker[], minimum 
     return nearest;
 }
 
+// The moments a dragged overlay edge snaps to in the Advanced timeline: the
+// start and end of every scene and the moment the camera arrives.
+export function sceneEdges(timeline: Pick<Timeline, 'stops'>) {
+    return [...new Set(timeline.stops.flatMap(({ start, hold, end }) => [start, hold.start, end]))];
+}
+
+// The nearest edge within `tolerance` seconds, or undefined.
+export function snapTo(time: number, edges: number[], tolerance: number) {
+    let best: number | undefined;
+    let distance = tolerance + 1e-9;
+    for (const edge of edges) {
+        const difference = Math.abs(time - edge);
+        if (difference < distance) {
+            best = edge;
+            distance = difference;
+        }
+    }
+    return best;
+}
+
 export function trimBlock(stop: TimelineStop, kind: 'camera' | 'route', edge: number, originalLength: number, markers: NarrationMarker[]) {
     const start = kind === 'camera' ? stop.hold.start : stop.route?.start ?? stop.start;
     const speed = kind === 'route' ? stop.keyframe.flightSpeed : 1;

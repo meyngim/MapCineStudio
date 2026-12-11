@@ -7,14 +7,20 @@
 //   1  The original format (Phases 1 to 8, V0, V1).
 //   2  V2: a camera keyframe may carry `center`, set by "Use this view".
 //      Nothing to convert: a missing center means "look at the place".
+//   3  V3: highlights and callouts carry an `anchor` to their scene, so they
+//      follow it when scenes are reordered or resized. Older projects only
+//      have absolute times; parseProjectData derives each anchor from those
+//      times after the scenes are parsed (it needs the built timeline), so the
+//      times themselves never change and the video looks the same.
 
-export const currentProjectVersion = 2;
+export const currentProjectVersion = 3;
 
 type RawProject = Record<string, unknown>;
 type Step = (project: RawProject) => RawProject;
 
 const steps: Record<number, Step> = {
     1: (project) => ({ ...project, version: 2 }),
+    2: (project) => ({ ...project, version: 3 }),
 };
 
 // Projects without a number are treated as version 1, the first format.

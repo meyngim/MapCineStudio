@@ -7,7 +7,7 @@ import { buildTimeline } from '@/data/timeline';
 import type { Timeline } from '@/data/timeline';
 import { defaultThemeSettings } from '@/data/themes';
 import type { Callout, Destination, FlowArrow, Highlight, RouteSegment } from '@/types/project';
-import { emptyProjectData } from '@/stores/project-data';
+import { emptyProjectData, parseProjectData } from '@/stores/project-data';
 import type { ProjectData } from '@/stores/project-data';
 
 // Our templates — complete, editable projects, not videos. Pick one and the
@@ -221,36 +221,36 @@ export const templates: MapTemplate[] = [
         name: 'Poipet Insider',
         description: 'Travel from Cambodia to Singapore via the Poipet crossing, with camera shots, route clips, a border highlight, titles, and timed narration.',
         meta: '7 stops · 35 sec · All 5 tracks',
-        project: poipetInsider(),
+        project: parseProjectData(poipetInsider()),
     },
     {
         id: 'news-locator', name: 'News locator',
         description: 'A breaking-news locator that moves between two cities. Swap in your own places and the story follows.',
         meta: '2 stops · Slow Push In',
-        project: newsLocator(),
+        project: parseProjectData(newsLocator()),
     },
     {
         id: 'trade-flow', name: 'Trade flow Phnom Penh → Beijing',
         description: 'A trade arc with a flow arrow, a callout, and a highlighted hub. Built for business and economics stories.',
         meta: '2 stops · Globe to Street · Flow arrow',
-        project: tradeFlow(),
+        project: parseProjectData(tradeFlow()),
     },
     {
         id: 'war-explainer', name: 'War & conflict explainer',
         description: 'Camera-only moves between two places, no route line. Add highlights and callouts as the frontline moves.',
         meta: '2 stops · Pan Across · Camera-only moves',
-        project: warExplainer(),
+        project: parseProjectData(warExplainer()),
     },
     {
         id: 'travel-route', name: 'Travel route',
         description: 'A four-stop trip down through Southeast Asia. Replace the stops with your own journey.',
         meta: '4 stops · Flyover',
-        project: travelRoute(),
+        project: parseProjectData(travelRoute()),
     },
     {
         id: 'city-flyover', name: 'City flyover',
         description: 'A close flyover of Paris landmarks on the satellite theme. A preview of the v2 3D city feel — swap in your city.',
         meta: '4 stops · Flyover · Satellite',
-        project: cityFlyover(),
+        project: parseProjectData(cityFlyover()),
     },
 ];

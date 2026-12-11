@@ -77,7 +77,13 @@ export type NarrationMetadata = {
 export type OverlayTiming = { startSeconds: number; endSeconds: number };
 export type AreaPolygon = Feature<Polygon | MultiPolygon>;
 
+// Which scene an overlay belongs to (project version 3). offset is seconds
+// from the camera's arrival at that scene; fit 'stay' means the whole stay.
+// See data/overlay-anchors.ts.
+export type OverlayAnchor = { sceneId: string; offset: number; length: number; fit?: 'stay' };
+
 export type Highlight = OverlayTiming & {
+    anchor?: OverlayAnchor;
     id: string;
     name: string;
     source: 'country' | 'province' | 'district' | 'circle' | 'shape';
@@ -91,6 +97,7 @@ export type Highlight = OverlayTiming & {
 };
 
 export type Callout = OverlayTiming & {
+    anchor?: OverlayAnchor;
     id: string;
     destinationId: string;
     text: string;

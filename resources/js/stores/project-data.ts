@@ -2,7 +2,9 @@ import { builtInThemes, defaultThemeSettings } from '@/data/themes';
 import type { ThemeSettings } from '@/data/themes';
 import { getTripCameraPreset, inferTripCameraPreset } from '@/data/trip-pacing';
 import type { TripCameraPresetId } from '@/data/trip-pacing';
-import type { Callout, CameraEasing, CameraKeyframe, CustomPin, Destination, FlowArrow, Highlight, NarrationMarker, NarrationMetadata, RouteSegment } from '@/types/project';
+import { anchorItems } from '@/data/overlay-anchors';
+import { buildTimeline } from '@/data/timeline';
+import type { Callout, CameraEasing, CameraKeyframe, CustomPin, Destination, FlowArrow, Highlight, NarrationMarker, NarrationMetadata, OverlayAnchor, RouteSegment } from '@/types/project';
 import { currentProjectVersion, migrateProject } from '@/stores/project-migrations';
 
 // The project format: one JSON object, stored as ONE JSON column in MySQL
@@ -164,6 +166,7 @@ function parseHighlights(value: unknown): Highlight[] {
             borderWidth: asNumber(item.borderWidth, 2),
             startSeconds: asNumber(item.startSeconds, 0),
             endSeconds: asNumber(item.endSeconds, 3),
+            ...parseAnchor(item.anchor),
             ...(typeof item.radiusKm === 'number' ? { radiusKm: item.radiusKm } : {}),
             ...(Array.isArray(item.center) ? { center: item.center as [number, number] } : {}),
         }];
@@ -181,8 +184,17 @@ function parseCallouts(value: unknown): Callout[] {
             kind: ['number', 'date', 'label'].includes(asString(item.kind)) ? item.kind as Callout['kind'] : 'label',
             startSeconds: asNumber(item.startSeconds, 0),
             endSeconds: asNumber(item.endSeconds, 3),
+            ...parseAnchor(item.anchor),
         }];
     });
+}
+
+function parseAnchor(value: unknown): { anchor?: OverlayAnchor } {
+    if (!isRecord(value) || typeof value.sceneId !== 'string' || !Number.isFinite(value.offset) || !Number.isFinite(value.length)) return {};
+    return { anchor: {
+        sceneId: value.sceneId, offset: value.offset as number, length: Math.max(0, value.length as number),
+        ...(value.fit === 'stay' ? { fit: 'stay' as const } : {}),
+    } };
 }
 
 function parseFlowArrows(value: unknown): FlowArrow[] {
@@ -250,16 +262,21 @@ export function parseProjectData(input: unknown): ProjectData {
     const destinations = parseDestinations(value.destinations);
     const keyframes = parseKeyframes(value.keyframes);
     const tripCameraPreset = 'tripCameraPreset' in value ? getTripCameraPreset(value.tripCameraPreset)?.id : inferTripCameraPreset(destinations, keyframes);
+    const routes = parseRoutes(value.routes);
+    const earthZoomOpening = asBoolean(value.earthZoomOpening, false);
+    // Every overlay gets an anchor that matches its saved times (version 3).
+    // The times are kept exactly, so an older project plays the same.
+    const scenes = buildTimeline({ destinations, routes, keyframes, earthZoomOpening });
     return {
         version: currentProjectVersion,
         title: asString(value.title, fallback.title) || fallback.title,
         destinations,
-        routes: parseRoutes(value.routes),
+        routes,
         keyframes,
         ...(tripCameraPreset ? { tripCameraPreset } : {}),
-        earthZoomOpening: asBoolean(value.earthZoomOpening, false),
-        highlights: parseHighlights(value.highlights),
-        callouts: parseCallouts(value.callouts),
+        earthZoomOpening,
+        highlights: anchorItems(parseHighlights(value.highlights), scenes),
+        callouts: anchorItems(parseCallouts(value.callouts), scenes),
         flowArrows: parseFlowArrows(value.flowArrows),
         customPins: parseCustomPins(value.customPins),
         themeSettings: parseThemeSettings(value.themeSettings),

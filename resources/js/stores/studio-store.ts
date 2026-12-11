@@ -9,6 +9,7 @@ import type { CustomThemeDraft, LabelLanguage, ThemeLayers, ThemeSettings } from
 import { buildTimeline, cameraAtTime } from '@/data/timeline';
 import { getTripCameraPreset, resetSceneKeyframe, retimeCameraTrip } from '@/data/trip-pacing';
 import { viewToKeyframe, withoutCenter } from '@/data/scene-view';
+import { syncOverlays } from '@/data/overlay-anchors';
 import type { CameraView } from '@/data/scene-view';
 import type { TripCameraPresetId } from '@/data/trip-pacing';
 import type { StudioToolId } from '@/components/mapcine/studio/StudioToolbar';
@@ -50,6 +51,7 @@ export interface StudioStore {
     addDestination: (draft: DestinationDraft) => string;
     reorderStop: (id: string, toIndex: number, markerTime?: number) => void;
     splitBlock: (kind: 'camera' | 'route', id: string, time: number) => string | undefined;
+    duplicateScene: (id: string) => string | undefined;
     changeRoute: (id: string, changes: RouteChanges) => void;
     changeKeyframe: (id: string, changes: KeyframeChanges) => void;
     // "Use this view": one scene takes the map's current camera. Nothing else changes.
@@ -115,10 +117,30 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
 
     function editProject(update: Partial<StudioStore> | ((state: StudioStore) => Partial<StudioStore>), group?: string) {
         set((state) => {
-            const patch = typeof update === 'function' ? update(state) : update;
-            if (patch === state || !history.record(snapshotProject(state), snapshotProject({ ...state, ...patch }), group)) return state;
+            const raw = typeof update === 'function' ? update(state) : update;
+            if (raw === state) return state;
+            const patch = withSyncedOverlays(state, raw);
+            if (!history.record(snapshotProject(state), snapshotProject({ ...state, ...patch }), group)) return state;
             return { ...patch, ...history.status() };
         });
+    }
+
+    // Text and highlights follow their scene (V3): after an edit that moves or
+    // resizes scenes, their times are re-resolved from their anchors. With
+    // narration they keep their times instead, so they stay on the voice cue.
+    function withSyncedOverlays(state: StudioStore, patch: Partial<StudioStore>): Partial<StudioStore> {
+        const tripChanged = 'destinations' in patch || 'routes' in patch || 'keyframes' in patch || 'earthZoomOpening' in patch;
+        if (!tripChanged && !('highlights' in patch) && !('callouts' in patch)) return patch;
+        const next = { ...state, ...patch };
+        const timeline = buildTimeline(next);
+        const mode = next.narration ? 'time' : 'scene';
+        const highlights = syncOverlays(next.highlights, state.highlights, timeline, mode);
+        const callouts = syncOverlays(next.callouts, state.callouts, timeline, mode);
+        return {
+            ...patch,
+            ...(highlights !== next.highlights ? { highlights } : {}),
+            ...(callouts !== next.callouts ? { callouts } : {}),
+        };
     }
 
     function applyHistory(direction: 'undo' | 'redo') {
@@ -256,6 +278,33 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
         return newId;
     }
 
+    // A copy of a scene right after it: same place and camera, joined by a
+    // short camera move, so the place can be shown twice (wide, then close).
+    // The original's outgoing route moves to the copy, keeping its settings.
+    function duplicateScene(id: string) {
+        const newId = crypto.randomUUID();
+        let added = false;
+        editProject((state) => {
+            const index = state.destinations.findIndex((stop) => stop.id === id);
+            const keyframe = state.keyframes[id];
+            if (index < 0 || !keyframe) return state;
+            const source = state.destinations[index];
+            const copy = { ...source, id: newId };
+            const destinations = [...state.destinations];
+            destinations.splice(index + 1, 0, copy);
+            const routes = state.routes.map((route) => route.fromId === id ? { ...route, id: `${newId}:${route.toId}`, fromId: newId } : route);
+            const bridge = connectDestinations([source, copy], [])[0];
+            routes.push({ ...bridge, kind: 'Move', duration: 1.2, showLine: false, movingIcon: 'none' });
+            added = true;
+            return {
+                destinations,
+                keyframes: { ...state.keyframes, [newId]: { ...keyframe, destinationId: newId } },
+                routes: connectDestinations(destinations, routes),
+            };
+        });
+        return added ? newId : undefined;
+    }
+
     function storyActions<Key extends keyof Story>(key: Key) {
         type Item = Story[Key][number];
         function update(edit: (items: Item[], current: TripState) => Item[], group?: string) {
@@ -387,6 +436,7 @@ export const useStudioStore = create<StudioStore>()((set, get) => {
         addDestination,
         reorderStop,
         splitBlock,
+        duplicateScene,
         changeRoute(id, changes) {
             const fields = Object.keys(changes).sort();
             const group = fields.length === 1 && ['duration', 'lineWidth', 'lineColor'].includes(fields[0])
