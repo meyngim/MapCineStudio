@@ -152,3 +152,11 @@ V2:
 - **The "Scene length" handle changes how long the camera stays.** Travel time between places stays on the Route tool and in Advanced, because it depends on the travel mode.
 - **Project version 2.** Use this view can frame a scene off-centre, so a keyframe may store `center`. This needed a version bump earlier than planned (the plan only expected one in V3).
 - **Map navigator buttons use plain words** (Closer, Farther, More angle, Less angle, Flat and north up), with the camera term in the tooltip.
+
+V3:
+- **Anchors count from arrival, not from the scene start.** `offset` is measured from the moment the camera arrives at the place, so a caption still appears on arrival when the travel before it gets longer. Text that fills the whole stay is marked `fit: 'stay'` and grows and shrinks with the scene. New text from the Text tool fills the stay by default.
+- **With narration, text follows the voice.** In a project with narration, text and highlights keep their times when scenes move (they are cued to the audio), and only their anchors update. This matches what the trip-duration tool already did.
+- **Saved times stay as the source the player reads.** `startSeconds` and `endSeconds` remain on every overlay and are re-resolved by the store after each scene edit, so playback, export and the old track editor needed no changes. The version 3 migration step only bumps the number; anchors are derived on load from the saved times, which keeps old projects identical.
+- **No separate ripple switch.** Scenes are sequential, so resizing one already pushes the rest, and anchored text now moves with them. That is the ripple edit; a toggle would only add a choice beginners do not need.
+- **Zoom is Fit, − and +.** The old "Detail" button is replaced by zoom steps of 1.5×.
+- **The camera-style badge** that sat under the play bar when the timeline was closed now shows only in the Advanced timeline header, since the storyboard took its place.
