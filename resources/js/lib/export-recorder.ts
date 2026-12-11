@@ -217,6 +217,64 @@ function drawWatermark(ctx: CanvasRenderingContext2D, width: number, height: num
     ctx.fillText(label, x + boxWidth / 2, y + boxHeight / 2 + 1);
 }
 
+type CompositorArgs = Pick<ExportProjectArgs, 'canvas' | 'camera' | 'trip' | 'timeline' | 'composition' | 'dimensions'> & {
+    hideWatermark: boolean;
+    // Frame-by-frame export reads every frame's pixels back.
+    readPixels?: boolean;
+};
+
+// The export picture for one moment: the map frame, then the pins, tags and
+// story layer the studio shows as DOM, then the watermark. Fonts, the logo and
+// pin icons load first, so no frame uses a fallback font or misses the logo.
+// Both export paths (real-time recording and frame by frame) use this.
+export async function createCompositor({ canvas, camera, trip, timeline, composition, dimensions, hideWatermark, readPixels = false }: CompositorArgs) {
+    if (canvas.clientWidth !== composition.width || canvas.clientHeight !== composition.height) {
+        throw new Error('The map is not ready yet. Close this and try again once the map has loaded.');
+    }
+    const { width, height } = dimensions;
+    const scaleX = width / composition.width;
+    const scaleY = height / composition.height;
+    const offscreen = document.createElement('canvas');
+    offscreen.width = width;
+    offscreen.height = height;
+    const ctx = offscreen.getContext('2d', { willReadFrequently: readPixels });
+    if (!ctx) throw new Error('The export canvas could not be created.');
+
+    const story = trip.story;
+    const captions = storyCaptions(timeline.callouts, trip.destinations);
+    const starts = sceneStarts(timeline.stops);
+    await waitForStoryFonts(story);
+    const logo = story?.logo ? await loadImage(story.logo.src).catch(() => undefined) : undefined;
+    const pinIcons = await pinImages(trip.customPins ?? []);
+
+    function draw(time: number) {
+        if (!ctx) return;
+        ctx.drawImage(canvas, 0, 0, width, height);
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+        for (const [index, stop] of trip.destinations.entries()) {
+            const point = onScreen(camera, stop.lng, stop.lat, composition.width, composition.height);
+            if (point) drawDestinationPin(ctx, point.x, point.y, index);
+        }
+        for (const pin of trip.customPins ?? []) {
+            const point = onScreen(camera, pin.lng, pin.lat, composition.width, composition.height);
+            if (point) drawCustomPin(ctx, point.x, point.y, pin, pinIcons.get(`${pin.type}:${pin.color}`));
+        }
+        drawCallouts(ctx, camera, timeline.callouts, trip.destinations, time, 1);
+        ctx.restore();
+        if (story) paintStory(ctx, { width, height, time, total: timeline.total, story, captions, sceneStarts: starts, logo });
+        if (!hideWatermark) drawWatermark(ctx, width, height);
+    }
+    function pixels() {
+        return ctx!.getImageData(0, 0, width, height).data;
+    }
+    return { offscreen, draw, pixels };
+}
+
+export function videoBitrate(quality: ExportQuality, faster: boolean) {
+    return quality === '720p' ? (faster ? 5_000_000 : 10_000_000) : (faster ? 8_000_000 : 16_000_000);
+}
+
 export async function exportProject(args: ExportProjectArgs): Promise<ExportResult> {
     const { canvas, camera, trip, timeline, composition, dimensions, narrationBlob, music, options, signal, onProgress } = args;
     if (!timeline.total || timeline.total <= 0) {
@@ -225,27 +283,10 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
     const picked = pickRecorderMimeType();
     if (!picked) throw new Error('This browser cannot record video. Try Chrome or Safari.');
 
-    if (canvas.clientWidth !== composition.width || canvas.clientHeight !== composition.height) {
-        throw new Error('The map is not ready yet. Close this and try again once the map has loaded.');
-    }
-    const { width, height } = dimensions;
-    const scaleX = width / composition.width;
-    const scaleY = height / composition.height;
-
-    const offscreen = document.createElement('canvas');
-    offscreen.width = width;
-    offscreen.height = height;
-    const ctx = offscreen.getContext('2d');
-    if (!ctx) throw new Error('The export canvas could not be created.');
-
-    // Story elements: fonts, the logo, and pin icons are loaded before the
-    // first frame so no frame is drawn with a fallback font or a missing logo.
-    const story = trip.story;
-    const captions = storyCaptions(timeline.callouts, trip.destinations);
-    const starts = sceneStarts(timeline.stops);
-    await waitForStoryFonts(story);
-    const logo = story?.logo ? await loadImage(story.logo.src).catch(() => undefined) : undefined;
-    const pinIcons = await pinImages(trip.customPins ?? []);
+    const compositor = await createCompositor({ canvas, camera, trip, timeline, composition, dimensions, hideWatermark: options.hideWatermark });
+    const { offscreen } = compositor;
+    const scaleX = dimensions.width / composition.width;
+    const scaleY = dimensions.height / composition.height;
 
     // Narration: decode once, then feed it into the recording through a
     // MediaStreamDestination. The source starts in the same tick as the
@@ -287,9 +328,7 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
         videoTrack,
         ...(audioDestination ? audioDestination.stream.getAudioTracks() : []),
     ]);
-    const videoBitsPerSecond = options.quality === '720p'
-        ? (options.faster ? 5_000_000 : 10_000_000)
-        : (options.faster ? 8_000_000 : 16_000_000);
+    const videoBitsPerSecond = videoBitrate(options.quality, options.faster);
     const recorder = new MediaRecorder(stream, {
         mimeType: picked.mimeType,
         videoBitsPerSecond,
@@ -316,24 +355,8 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
             renderTimeout = setTimeout(() => reject(new Error('The map did not render. Keep this tab visible and try again.')), 4000);
         });
     }
-    // Arrow functions, not hoisted declarations: ctx is narrowed to non-null
-    // above, and that narrowing only reaches closures created after the check.
     const drawFrame = () => {
-        ctx.drawImage(canvas, 0, 0, width, height);
-        ctx.save();
-        ctx.scale(scaleX, scaleY);
-        for (const [index, stop] of trip.destinations.entries()) {
-            const point = onScreen(camera, stop.lng, stop.lat, composition.width, composition.height);
-            if (point) drawDestinationPin(ctx, point.x, point.y, index);
-        }
-        for (const pin of trip.customPins ?? []) {
-            const point = onScreen(camera, pin.lng, pin.lat, composition.width, composition.height);
-            if (point) drawCustomPin(ctx, point.x, point.y, pin, pinIcons.get(`${pin.type}:${pin.color}`));
-        }
-        drawCallouts(ctx, camera, timeline.callouts, trip.destinations, currentTime, 1);
-        ctx.restore();
-        if (story) paintStory(ctx, { width, height, time: currentTime, total: timeline.total, story, captions, sceneStarts: starts, logo });
-        if (!options.hideWatermark) drawWatermark(ctx, width, height);
+        compositor.draw(currentTime);
         resolveRender?.();
     };
 
@@ -428,7 +451,7 @@ export async function exportProject(args: ExportProjectArgs): Promise<ExportResu
     return {
         blob: new Blob(chunks, { type: picked.mimeType.split(';')[0] }),
         extension: picked.extension,
-        width,
-        height,
+        width: dimensions.width,
+        height: dimensions.height,
     };
 }

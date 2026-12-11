@@ -34,6 +34,10 @@ export type StudioCameraHandle = {
     nudge: (change: { pitch?: number; bearing?: number }) => void;
     snapshot: (width: number) => string | null;
     whenIdle: (timeoutMs?: number) => Promise<void>;
+    // Frame-by-frame export (V6): render at the video's pixel ratio, and draw
+    // the current camera and layers now, once every tile and source is ready.
+    prepareExport: (pixelRatio: number) => () => void;
+    renderWhenReady: (timeoutMs?: number) => Promise<boolean>;
 };
 
 const playbackEvent = { studioCameraPlayback: true };
@@ -122,6 +126,69 @@ export function useCameraPlayback(map: RefObject<MapLibreMap | null>, cameraRef:
                     instance.once('idle', done);
                     instance.triggerRepaint();
                 });
+            },
+            // Export mode: the video's pixel ratio, and no label or raster
+            // fades. Fades run on the clock, so in a frame-by-frame export
+            // they would leave labels half-visible depending on machine
+            // speed, and the map would wait for them before it is idle.
+            prepareExport(pixelRatio) {
+                const instance = map.current;
+                if (!instance) return () => undefined;
+                const previousRatio = instance.getPixelRatio();
+                if (pixelRatio !== previousRatio) instance.setPixelRatio(pixelRatio);
+                const fading = instance as unknown as { _fadeDuration?: number };
+                const previousFade = fading._fadeDuration;
+                if (typeof previousFade === 'number') fading._fadeDuration = 0;
+                const rasters = (instance.getStyle()?.layers ?? []).filter((layer) => layer.type === 'raster').map((layer) => ({
+                    id: layer.id,
+                    fade: instance.getPaintProperty(layer.id, 'raster-fade-duration'),
+                }));
+                for (const layer of rasters) instance.setPaintProperty(layer.id, 'raster-fade-duration', 0);
+                return () => {
+                    if (pixelRatio !== previousRatio) instance.setPixelRatio(previousRatio);
+                    if (typeof previousFade === 'number') fading._fadeDuration = previousFade;
+                    for (const layer of rasters) {
+                        if (instance.getLayer(layer.id)) instance.setPaintProperty(layer.id, 'raster-fade-duration', layer.fade);
+                    }
+                };
+            },
+            // Waits until the map has every tile and source it needs for the
+            // current view (or the timeout passes), then draws synchronously.
+            // Returns false when it had to draw with tiles still missing.
+            async renderWhenReady(timeoutMs = 8000) {
+                const instance = map.current;
+                if (!instance) return false;
+                // A first synchronous draw makes the map ask for the tiles the
+                // new view needs; only then does areTilesLoaded mean anything.
+                instance.redraw();
+                // Everything was already there: that draw is the final one.
+                if (instance.loaded() && instance.areTilesLoaded()) return true;
+                const ready = await new Promise<boolean>((resolve) => {
+                    const timer = setTimeout(() => finish(false), timeoutMs);
+                    function check() {
+                        if (instance!.loaded() && instance!.areTilesLoaded()) finish(true);
+                    }
+                    function finish(value: boolean) {
+                        clearTimeout(timer);
+                        instance!.off('idle', idle);
+                        instance!.off('data', check);
+                        instance!.off('sourcedata', check);
+                        instance!.off('render', check);
+                        resolve(value);
+                    }
+                    const idle = () => finish(true);
+                    instance.on('idle', idle);
+                    instance.on('data', check);
+                    instance.on('sourcedata', check);
+                    // loaded() stays false until the frame after new tile
+                    // data, so check again on every render too.
+                    instance.on('render', check);
+                    instance.triggerRepaint();
+                });
+                // Drawn in the same task the caller copies the canvas in, so
+                // the picture is still in the WebGL drawing buffer.
+                instance.redraw();
+                return ready;
             },
             seek,
             focus(destination, keyframe, animate) {

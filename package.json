@@ -45,6 +45,7 @@
         "laravel-vite-plugin": "^3.0.0",
         "lucide-react": "^0.475.0",
         "maplibre-gl": "^6.21.0",
+        "mp4-muxer": "5.2.2",
         "react": "^19.2.0",
         "react-colorful": "^5.9.0",
         "react-dom": "^19.2.0",
