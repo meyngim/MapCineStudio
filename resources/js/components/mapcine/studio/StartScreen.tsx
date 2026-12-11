@@ -1,7 +1,10 @@
 import { LayoutTemplate, MapPin } from 'lucide-react';
-import { poipetTemplateId, templates } from '@/data/templates';
+import { useState } from 'react';
+import { templates } from '@/data/templates';
 import type { PlaceResult } from '@/data/map';
 import PlaceSearch from './PlaceSearch';
+import TemplatePreview from './TemplatePreview';
+import TemplatesPicker from './TemplatesPicker';
 
 // Shown over the map when a project has no stops yet. The goal is that a
 // first-time user sees one question ("Where to first?") and one way to start
@@ -9,12 +12,16 @@ import PlaceSearch from './PlaceSearch';
 type StartScreenProps = {
     onAddPlace: (place: PlaceResult, name?: string) => void;
     onUseTemplate: (templateId: string) => void;
+    // Called after the gallery itself loaded a template.
+    onTemplateLoaded: (templateId: string) => void;
 };
 
-// The Poipet Insider template is a channel-specific preview, not a general starter.
-const starters = templates.filter(({ id }) => id !== poipetTemplateId);
+// One starter per audience; the full gallery is one click away.
+const featuredIds = ['city-break', 'breaking-news', 'supply-chain', 'property-tour', 'history-route'];
+const starters = featuredIds.flatMap((id) => templates.filter((template) => template.id === id));
 
-export default function StartScreen({ onAddPlace, onUseTemplate }: StartScreenProps) {
+export default function StartScreen({ onAddPlace, onUseTemplate, onTemplateLoaded }: StartScreenProps) {
+    const [browsing, setBrowsing] = useState(false);
     return (
         <div className="mc-start" data-testid="start-screen">
             <div className="mc-start-card mc-studio-dialog">
@@ -31,19 +38,23 @@ export default function StartScreen({ onAddPlace, onUseTemplate }: StartScreenPr
                     onSelect={() => {}}
                     onAdd={(place, name) => onAddPlace(place, name)}
                 />
-                <div className="mc-start-divider"><span>or start from an example</span></div>
+                <div className="mc-start-divider"><span>or start from a template</span></div>
                 <ul className="mc-start-templates" aria-label="Example maps">
                     {starters.map((template) => (
                         <li key={template.id}>
                             <button type="button" onClick={() => onUseTemplate(template.id)}>
-                                <LayoutTemplate size={15} aria-hidden="true" />
+                                <TemplatePreview project={template.project} />
                                 <span className="mc-start-template-name">{template.name}</span>
-                                <span className="mc-start-template-meta">{template.meta}</span>
+                                <span className="mc-start-template-meta">{template.category} · {template.meta}</span>
                             </button>
                         </li>
                     ))}
                 </ul>
+                <button type="button" className="mc-start-browse" onClick={() => setBrowsing(true)}>
+                    <LayoutTemplate size={15} aria-hidden="true" /> Browse all {templates.length} templates
+                </button>
             </div>
+            {browsing && <TemplatesPicker onClose={() => setBrowsing(false)} onTemplateLoaded={onTemplateLoaded} />}
         </div>
     );
 }

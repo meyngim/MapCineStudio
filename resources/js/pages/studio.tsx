@@ -40,6 +40,7 @@ import SceneStrip from '@/components/mapcine/studio/SceneStrip';
 import MusicPanel from '@/components/mapcine/studio/MusicPanel';
 import StoryLayer from '@/components/mapcine/studio/StoryLayer';
 import TitlesPanel from '@/components/mapcine/studio/TitlesPanel';
+import MakeItYoursPanel from '@/components/mapcine/studio/MakeItYoursPanel';
 import { useMusic } from '@/hooks/use-music';
 import { getRoutingResult, useRoutedGeometry } from '@/hooks/use-routed-geometry';
 import { useStoryTools } from '@/hooks/use-story-tools';
@@ -68,6 +69,7 @@ export default function Studio() {
     const projectKey = useStudioStore((state) => state.projectKey);
     const hydrated = useStudioStore((state) => state.hydrated);
     const title = useStudioStore((state) => state.title);
+    const makeItYours = useStudioStore((state) => !!state.makeItYours);
     const { user, templatePreview, previousDraft, localOnly, draftSlot } = useStudioRoute();
     // The scene storyboard is the default; the track timeline opens for template
     // previews and for people who turned on Advanced settings.
@@ -271,6 +273,13 @@ export default function Studio() {
         sceneStrip.placeAdded(added.id);
     }
 
+    // A loaded template opens on "Make it yours" in the places panel.
+    function templateLoaded(id: string) {
+        if (id === poipetTemplateId) setTracksExpanded(true);
+        setActiveTool('place');
+        setPanelsCollapsed(false);
+    }
+
     // The start screen owns the search box while the project is empty, so the
     // sidebar does not show a second, identical one.
     const showStartScreen = hydrated && !templatePreview && !exporting && destinations.length === 0;
@@ -298,7 +307,8 @@ export default function Studio() {
 
     const inspector = (
         <>
-            {activeTool === 'place' && !showStartScreen && (
+            {makeItYours && <MakeItYoursPanel onSwapped={scenes.selectScene} />}
+            {activeTool === 'place' && !showStartScreen && !makeItYours && (
                 <PlaceSearch
                     key={searchRequest}
                     autoFocus={searchRequest > 0}
@@ -416,8 +426,9 @@ export default function Studio() {
             onAddPlace={addPlace}
             onUseTemplate={(id) => {
                 useStudioStore.getState().loadTemplate(id);
-                setTracksExpanded(true);
+                templateLoaded(id);
             }}
+            onTemplateLoaded={templateLoaded}
         />
     ) : undefined;
     function splitSelected(lane: 'camera' | 'route', id: string) {
@@ -494,7 +505,7 @@ export default function Studio() {
                 canRedo={history.canRedo}
                 onUndo={history.undo}
                 onRedo={history.redo}
-                onTemplateLoaded={(id) => { if (id === poipetTemplateId) setTracksExpanded(true); }}
+                onTemplateLoaded={templateLoaded}
                 onExport={() => { setHasOpenedExport(true); setExportOpen(true); }}
                 canExport={timeline.total > 0}
                 playing={playing}

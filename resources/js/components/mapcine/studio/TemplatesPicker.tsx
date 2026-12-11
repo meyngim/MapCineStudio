@@ -1,7 +1,11 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LayoutTemplate, MapPin, X } from 'lucide-react';
 import { poipetTemplateId, poipetTemplatePreview, templates } from '@/data/templates';
+import { templateCategories } from '@/data/template-library';
+import type { TemplateCategory } from '@/data/template-library';
 import { useStudioStore } from '@/stores/studio-store';
+import TemplatePreview from './TemplatePreview';
 
 // "Start from an example — pick a trip, then swap the stops and make it
 // yours." Loading a template replaces the current map with a complete,
@@ -21,6 +25,8 @@ export default function TemplatesPicker({ onClose, onTemplateLoaded, showLocalDr
     const isSignedIn = useStudioStore((state) => state.isSignedIn);
     const loadTemplate = useStudioStore((state) => state.loadTemplate);
     const [pendingId, setPendingId] = useState<string | undefined>();
+    const [category, setCategory] = useState<TemplateCategory | 'All'>('All');
+    const shown = category === 'All' ? templates : templates.filter((template) => template.category === category);
 
     function choose(templateId: string) {
         if (hasDraft && pendingId !== templateId) {
@@ -32,17 +38,17 @@ export default function TemplatesPicker({ onClose, onTemplateLoaded, showLocalDr
         onClose();
     }
 
-    return (
+    return createPortal(
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm" onClick={onClose}>
             <div role="dialog" aria-modal="true" aria-labelledby="studio-template-heading"
-                className="mc-studio-dialog my-8 w-full max-w-2xl rounded-2xl border border-white/10 bg-[#121c19] p-6 shadow-2xl"
+                className="mc-studio-dialog my-8 w-full max-w-3xl rounded-2xl border border-white/10 bg-[#121c19] p-6 shadow-2xl"
                 onClick={(event) => event.stopPropagation()}
             >
                 <div className="flex items-start justify-between gap-4">
                     <div>
                         <h2 id="studio-template-heading" className="font-display text-xl font-semibold text-white">Start from an example</h2>
                         <p className="mt-1 text-sm text-white/60">
-                            Pick a trip, then swap the stops and make it yours.
+                            Pick a template, then replace its places with your own. Titles, captions and music come with it.
                         </p>
                     </div>
                     <button
@@ -55,8 +61,16 @@ export default function TemplatesPicker({ onClose, onTemplateLoaded, showLocalDr
                     </button>
                 </div>
 
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                    {templates.map((template) => template.id === poipetTemplateId ? (
+                <div className="mc-template-tabs mt-4" role="tablist" aria-label="Template categories">
+                    {(['All', ...templateCategories] as const).map((name) => (
+                        <button key={name} type="button" role="tab" aria-selected={category === name} onClick={() => setCategory(name)}>
+                            {name}
+                            <span>{name === 'All' ? templates.length : templates.filter((template) => template.category === name).length}</span>
+                        </button>
+                    ))}
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2" role="tabpanel" aria-label={`${category} templates`}>
+                    {shown.map((template) => template.id === poipetTemplateId ? (
                         <article key={template.id} className="rounded-xl border border-teal-300/35 bg-teal-300/5 p-4 sm:col-span-2">
                             <p className="text-xs font-medium uppercase tracking-wide text-teal-300">{template.meta}</p>
                             <h3 className="mt-2 font-display font-semibold text-white">{template.name}</h3>
@@ -77,9 +91,11 @@ export default function TemplatesPicker({ onClose, onTemplateLoaded, showLocalDr
                             key={template.id}
                             type="button"
                             onClick={() => choose(template.id)}
-                            className="rounded-xl border border-white/10 bg-white/5 p-4 text-left transition hover:border-teal-400/50 hover:bg-white/10"
+                            aria-label={`${template.name}. ${template.category}. ${template.meta}`}
+                            className="mc-template-card rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:border-teal-400/50 hover:bg-white/10"
                         >
-                            <div className="flex items-center gap-2 text-teal-300">
+                            <TemplatePreview project={template.project} />
+                            <div className="mt-2 flex items-center gap-2 text-teal-300">
                                 <LayoutTemplate className="h-4 w-4" />
                                 <span className="text-xs font-medium uppercase tracking-wide">{template.meta}</span>
                             </div>
@@ -125,6 +141,9 @@ export default function TemplatesPicker({ onClose, onTemplateLoaded, showLocalDr
                     </div>
                 ) : null}
             </div>
-        </div>
+        </div>,
+        // Rendered at the studio root so a parent's layout (the start screen
+        // over the map) cannot clip it; .mc-studio keeps the theme styles.
+        document.querySelector('.mc-studio') ?? document.body,
     );
 }
