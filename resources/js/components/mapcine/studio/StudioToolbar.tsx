@@ -14,7 +14,7 @@ const tools: StudioTool[] = [
     { id: 'camera', label: 'Camera', icon: Video },
     { id: 'route', label: 'Route', icon: RouteIcon },
     { id: 'highlight', label: 'Highlight', icon: Layers },
-    { id: 'callout', label: 'Callout', icon: Type },
+    { id: 'callout', label: 'Text', icon: Type },
     { id: 'theme', label: 'Theme', icon: Palette },
 ];
 

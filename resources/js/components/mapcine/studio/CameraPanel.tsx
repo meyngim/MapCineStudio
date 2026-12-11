@@ -10,13 +10,13 @@ import { tripCameraPresets } from '@/data/trip-pacing';
 import type { TripCameraPresetId, TripCameraStyle } from '@/data/trip-pacing';
 
 const framingFields = [
-    { key: 'zoom', label: 'Zoom' },
-    { key: 'tilt', label: 'Tilt' },
-    { key: 'bearing', label: 'Bearing' },
+    { key: 'zoom', label: 'Closer', tip: 'Zoom: how close the camera is' },
+    { key: 'tilt', label: 'Angle', tip: 'Tilt: 0 looks straight down, higher looks toward the horizon' },
+    { key: 'bearing', label: 'Rotate', tip: 'Bearing: which way the map is turned' },
 ] as const;
 const timingFields = [
-    { key: 'holdSeconds', label: 'Hold (s)' },
-    { key: 'flightSpeed', label: 'Flight speed (×)' },
+    { key: 'holdSeconds', label: 'Stay here (seconds)', tip: 'Hold: how long the camera stays at this place' },
+    { key: 'flightSpeed', label: 'Travel speed (×)', tip: 'Flight speed: above 1 arrives sooner, below 1 takes longer' },
 ] as const;
 
 type NumberField = (typeof framingFields | typeof timingFields)[number]['key'];
@@ -109,12 +109,12 @@ export default function CameraPanel({
     }
 
     return (
-        <section aria-label="Camera keyframes" className="min-w-0 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
+        <section aria-label="Camera" className="min-w-0 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
             <h2 className="mb-2 font-display text-sm font-semibold">Camera</h2>
             {destinations.length > 1 && (
                 <div className="mc-trip-camera">
-                    <h3>Whole trip</h3>
-                    <p>Choose a starting style. You can still adjust Zoom, Tilt, and Bearing at each stop.</p>
+                    <h3>Style for the whole video</h3>
+                    <p>Pick a starting style. You can still change Closer, Angle, and Rotate at each place.</p>
                     <div className="mc-trip-presets" aria-label="Trip camera presets" role="group">
                         {tripCameraPresets.map(({ id, name, hint }) => {
                             const active = tripCameraStyle?.id === id;
@@ -137,7 +137,7 @@ export default function CameraPanel({
                         </div>
                     ) : null}
                     <form onSubmit={applyDuration}>
-                        <label htmlFor="mc-trip-total">Total duration (s)</label>
+                        <label htmlFor="mc-trip-total">Video length (seconds)</label>
                         <div className="mc-trip-duration">
                             <input id="mc-trip-total" type="number" step="any" disabled={playing}
                                 min={durationBounds.min} max={durationBounds.max}
@@ -152,7 +152,7 @@ export default function CameraPanel({
             )}
             <fieldset disabled={playing} className="min-w-0 space-y-3 disabled:opacity-60">
                 <label className="grid gap-1 text-xs font-medium">
-                    Classic keyframe preset
+                    Style for this place
                     <select
                         className={fieldClass}
                         value={preset}
@@ -170,9 +170,9 @@ export default function CameraPanel({
                 {selected ? (
                     <>
                         <div>
-                            <label htmlFor="camera-stop" className="mb-1 block text-xs font-medium">Stop</label>
+                            <label htmlFor="camera-stop" className="mb-1 block text-xs font-medium">Place</label>
                             <div className="mc-sidebar-picker-stepper">
-                                <button type="button" aria-label="Previous stop" className={arrowClass} disabled={index <= 0} onClick={() => onSelect(destinations[index - 1].id)}>
+                                <button type="button" aria-label="Previous place" className={arrowClass} disabled={index <= 0} onClick={() => onSelect(destinations[index - 1].id)}>
                                     <ChevronLeft size={17} aria-hidden="true" />
                                 </button>
                                 <select
@@ -183,14 +183,14 @@ export default function CameraPanel({
                                 >
                                     {destinations.map(({ id, name }, index) => <option key={id} value={id}>{index + 1}. {name}</option>)}
                                 </select>
-                                <button type="button" aria-label="Next stop" className={arrowClass} disabled={index >= destinations.length - 1} onClick={() => onSelect(destinations[index + 1].id)}>
+                                <button type="button" aria-label="Next place" className={arrowClass} disabled={index >= destinations.length - 1} onClick={() => onSelect(destinations[index + 1].id)}>
                                     <ChevronRight size={17} aria-hidden="true" />
                                 </button>
                             </div>
                         </div>
-                        {tripCameraStyle?.customizedStops.includes(selected.destinationId) && <p className="mc-trip-stop-custom">This stop has custom camera settings.</p>}
-                        {framingFields.map(({ key, label }) => (
-                            <div key={key} className="mc-camera-range">
+                        {tripCameraStyle?.customizedStops.includes(selected.destinationId) && <p className="mc-trip-stop-custom">This place has custom camera settings.</p>}
+                        {framingFields.map(({ key, label, tip }) => (
+                            <div key={key} className="mc-camera-range" title={tip}>
                                 <span className="text-xs font-medium">{label}</span>
                                 <input
                                     aria-label={`${label} slider`}
@@ -208,8 +208,8 @@ export default function CameraPanel({
                             </div>
                         ))}
                         <div className="grid grid-cols-2 gap-2">
-                            {timingFields.map(({ key, label }) => (
-                                <label key={key} className="grid min-w-0 gap-1 text-xs font-medium">
+                            {timingFields.map(({ key, label, tip }) => (
+                                <label key={key} title={tip} className="grid min-w-0 gap-1 text-xs font-medium">
                                     {label}
                                     {numberInput(selected, key, label, `${fieldClass} w-full`)}
                                 </label>
@@ -224,8 +224,8 @@ export default function CameraPanel({
                             onPreview={() => onPreviewMotion('flight')}
                         />
                         <fieldset className="mc-camera-motion">
-                            <legend>Hold motion</legend>
-                            <label htmlFor="mc-hold-motion">Style at this stop</label>
+                            <legend>Movement while staying</legend>
+                            <label htmlFor="mc-hold-motion">Movement</label>
                             <select id="mc-hold-motion" className={`${fieldClass} w-full`}
                                 value={selected.holdMotion ?? 'none'}
                                 onChange={(event) => onHoldMotion(event.currentTarget.value as HoldMotion)}>
@@ -233,18 +233,18 @@ export default function CameraPanel({
                             </select>
                             <p>{selected.holdSeconds > 0
                                 ? holdMotions.find(({ id }) => id === (selected.holdMotion ?? 'none'))?.hint
-                                : 'Set Hold (s) above zero to preview motion.'}</p>
+                                : 'Set Stay here above zero to preview the movement.'}</p>
                             <button type="button" className="mc-motion-preview" disabled={selected.holdSeconds <= 0} onClick={() => onPreviewMotion('hold')}>
-                                <Play size={14} aria-hidden="true" /> Preview hold
+                                <Play size={14} aria-hidden="true" /> Preview movement
                             </button>
                         </fieldset>
                     </>
                 ) : (
-                    <p className="text-sm text-slate-300">Add a destination to frame your first stop.</p>
+                    <p className="text-sm text-slate-300">Add a place to set up its camera.</p>
                 )}
                 <label className="flex min-h-9 items-center gap-2 text-xs font-medium">
                     <input type="checkbox" disabled={!selected} className="size-4 accent-teal-400" checked={earthZoomOpening} onChange={(event) => onEarthZoom(event.currentTarget.checked)} />
-                    Earth zoom opening
+                    Start from space (zoom in from the globe)
                 </label>
             </fieldset>
             <div className="mt-3 flex gap-2">

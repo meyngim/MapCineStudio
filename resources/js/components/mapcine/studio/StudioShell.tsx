@@ -8,8 +8,8 @@ import './studio-sidebar.css';
 import './studio-start.css';
 
 const panelTitles: Record<StudioToolId, string> = {
-    place: 'Itinerary', camera: 'Camera setup', route: 'Edit route',
-    highlight: 'Highlight areas', callout: 'Edit callouts', theme: 'Map appearance',
+    place: 'Places', camera: 'Camera', route: 'Travel between places',
+    highlight: 'Highlight areas', callout: 'Text on the map', theme: 'Map appearance',
 };
 
 type Props = {
@@ -114,13 +114,13 @@ export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded
                 <StudioToolbar activeTool={tool} onSelect={onTool} />
                 <section id="studio-preview-tool-panel" className="mc-inspector-body" aria-labelledby="studio-preview-tool-title">
                     <div className="mc-inspector-heading">
-                        {!places && <button type="button" className="mc-sidebar-back" aria-label="Back to itinerary" title="Back to itinerary"
+                        {!places && <button type="button" className="mc-sidebar-back" aria-label="Back to places" title="Back to places"
                             onClick={() => { restoreBackFocus.current = true; onBack(); }}>
                             <ArrowLeft size={16} aria-hidden="true" />
                         </button>}
                         <h1 ref={heading} tabIndex={-1} id="studio-preview-tool-title">{panelTitles[tool]}</h1>
                         {!places && <button type="button" onClick={onSearch} className="mc-inspector-search">
-                            <Search size={14} aria-hidden="true" /> Add stop
+                            <Search size={14} aria-hidden="true" /> Add place
                         </button>}
                         <button ref={collapseButton} type="button" onClick={toggleTools} aria-expanded={true}
                             aria-controls="studio-preview-inspector" className="mc-collapse-tools" aria-label="Hide tools" title="Hide tools">
@@ -128,7 +128,7 @@ export default function StudioShell({ tool, stopCount, collapsed, tracksExpanded
                         </button>
                     </div>
                     <div ref={panelScroll} className="mc-inspector-content">
-                        {places && !stopCount && <p className="mc-inspector-hint">Add a place, then connect it to another stop to make a map animation.</p>}
+                        {places && !stopCount && <p className="mc-inspector-hint">Add a place, then add a second one and MapCine animates the trip between them.</p>}
                         {inspector}
                     </div>
                 </section>

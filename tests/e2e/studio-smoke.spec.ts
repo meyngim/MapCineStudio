@@ -13,7 +13,7 @@ async function addPlaceByCoordinates(page: Page, coordinates: string, searchName
     await page.getByRole('list', { name: 'Search results' }).getByRole('button').first().click();
 }
 
-const stopsList = (page: Page) => page.getByRole('region', { name: 'Destinations' }).getByRole('listitem');
+const stopsList = (page: Page) => page.getByRole('region', { name: 'Place list' }).getByRole('listitem');
 
 test('a first-time user sees the start screen, adds two places, plays, and opens export', async ({ page }) => {
     const errors: string[] = [];

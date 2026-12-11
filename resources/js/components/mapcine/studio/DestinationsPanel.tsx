@@ -10,9 +10,9 @@ type DestinationsPanelProps = {
 
 export default function DestinationsPanel({ destinations, actions }: DestinationsPanelProps) {
     return (
-        <section aria-label="Destinations" className="min-w-0 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
+        <section aria-label="Place list" className="min-w-0 rounded-xl border border-white/10 bg-[#12211C] p-3 text-white">
             <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="font-display text-sm font-semibold">Destinations</h2>
+                <h2 className="font-display text-sm font-semibold">Places</h2>
                 <button
                     type="button"
                     disabled={!destinations.length}
@@ -23,7 +23,7 @@ export default function DestinationsPanel({ destinations, actions }: Destination
                 </button>
             </div>
             {!destinations.length ? (
-                <p className="text-xs leading-relaxed text-slate-300">Search for a place or turn on Pick stops to tap the map. Stops appear here in playback order.</p>
+                <p className="text-xs leading-relaxed text-slate-300">Search for a place or turn on Pick places to click the map. Places appear here in the order they play.</p>
             ) : (
                 <DragDropProvider onDragEnd={({ canceled, operation: { source } }) => {
                     if (!canceled && isSortable(source) && source.initialIndex !== source.index) {

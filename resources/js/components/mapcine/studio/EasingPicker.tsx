@@ -31,13 +31,13 @@ export default function EasingPicker({ value, allValue, flightLabel, count, onCh
 
     return (
         <fieldset className="mc-camera-motion min-w-0">
-            <legend>Flight easing</legend>
-            <p>{flightLabel ?? 'No flight into this stop. Enable Earth zoom opening for the first stop.'}</p>
+            <legend>Motion feel</legend>
+            <p>{flightLabel ?? 'No travel into this place. Turn on "Start from space" to give the first place an opening.'}</p>
             {count > 0 && (
                 <>
-                    <div className="mc-easing-scope" role="group" aria-label="Flight easing scope">
-                        <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>This flight</button>
-                        <button type="button" aria-pressed={all} onClick={() => setAll(true)}>All flights ({count})</button>
+                    <div className="mc-easing-scope" role="group" aria-label="Motion feel scope">
+                        <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>Just this trip</button>
+                        <button type="button" aria-pressed={all} onClick={() => setAll(true)}>Every trip ({count})</button>
                     </div>
                     {(all || flightLabel) && (
                         <>

@@ -32,7 +32,7 @@ Plan and acceptance criteria: `docs/STUDIO_V2_PLAN.md`. Phase 9 above (modes, ad
 | Phase | Name | Status | Notes |
 | --- | --- | --- | --- |
 | V0 | Stabilize and make it testable | ✅ Done | See completion log |
-| V1 | First-run experience and plain language | 🔄 In progress | |
+| V1 | First-run experience and plain language | ✅ Done, pending user test | Acceptance test (5 first-time users, median under 3 min) still needs real people |
 | V2 | Direct-manipulation camera | ⬜ Not started | |
 | V3 | Scenes-first timeline | ⬜ Not started | |
 | V4 | Story elements | ⬜ Not started | |
@@ -42,7 +42,7 @@ Plan and acceptance criteria: `docs/STUDIO_V2_PLAN.md`. Phase 9 above (modes, ad
 
 ## Current focus
 
-V2 Phase V1 (first-run experience and plain language). V0 is done.
+V1 is built and waiting for Haru's approval before V2 starts. V1's user test (5 first-time users, median under 3 minutes) has not been run.
 
 ## Completion log
 
@@ -59,5 +59,6 @@ V2 Phase V1 (first-run experience and plain language). V0 is done.
 | 2026-12-08 | Phase 8 — Export | No new dependencies. Export dialog (MP4, 720p/1080p, 30/60 fps, Faster export, 4K + Hide watermark shown disabled as Pro) and client-side MediaRecorder export in `lib/export-recorder.ts`: plays the project through the real timing model while recording an offscreen canvas at export resolution, redraws DOM pins/callouts plus the MapCine watermark, mixes narration audio into the same stream. Reviewed by reading all 7 touched files; PM fixed a missing `Callout` import (would have failed types:check), a Cancel bug that would have downloaded a truncated clip as a success, a zero-size canvas guard, and the dialog claiming narration when the audio blob was not loaded. types:check and browser test deferred to Haru's end-to-end manual test. |
 | 2026-12-11 | V0 baseline | Committed the uncommitted V1 work as `a58ff69`. `types:check` passes and 18 JS unit tests pass. Removed stale `phase7-checks.txt`. Fixed the Phase 1 status in `BUILD_PLAN.md`. |
 | 2026-12-11 | V0 — Stabilize and make it testable | Baseline commit, docs reconciled, `npm test` (types plus 29 unit tests) and `npm run test:e2e` (2 Playwright smoke tests in Chrome). `studio.tsx` went from 633 to 416 lines by moving behavior unchanged into `usePlayback`, `useEditorAppearance`, `useThemeControls`, `useStudioRoute`/`useProjectLoader`, and `useCameraEditing`. New tests cover project parsing and every bundled template; each new test was checked to fail when the code under test is broken. Added `@playwright/test` (Apache-2.0) as a dev dependency. Not met: the 300-line target for `studio.tsx`, because the remaining lines are JSX composition and tool navigation that V2 and V3 will rewrite anyway. Needs Node 22.18 or newer: `/usr/local/bin/node` here is v22.3.0 and fails with "bad option", so put `/opt/homebrew/bin` first on PATH. Not done by me: a manual visual check of the studio, because screen capture and the browser bridge were unavailable. |
+| 2026-12-11 | V1 — First-run experience and plain language | Start screen ("Where to first?" plus example maps), three-step getting-started strip, keyboard shortcuts with a cheat sheet (`?`), and a plain-language pass over the sidebar, camera panel, text panel, timeline lane names, map hints and cheat sheet. Stop became Place, Callout became Text, Zoom/Tilt/Bearing became Closer/Angle/Rotate. Search, offline and map-load errors now say what to do next. Stored data names are unchanged, so saved projects still load. Checks: strict `tsc` clean, 34 unit tests, 5 Playwright tests. `studio.tsx` is about 416 lines, not the 300 target. **Not done:** the 5-user test (median under 3 minutes), and dark mode and mobile start-screen visuals have not been reviewed by a person. |
 
 V1 build order and acceptance criteria: `docs/BUILD_PLAN.md`. V2: `docs/STUDIO_V2_PLAN.md`.

@@ -135,9 +135,9 @@ export default function PlaceSearch({
     const liveShown = results.some(({ properties }) => properties.source === 'live');
     const feedback = results.length ? `${results.length} matching ${results.length === 1 ? 'place' : 'places'}.`
         : status === 'loading' ? 'Searching…'
-        : status === 'invalid' ? 'Use latitude −90 to 90 and longitude −180 to 180.'
-        : status === 'unavailable' ? 'No local match. Live search is unavailable; try coordinates or pick on the map.'
-        : status === 'done' ? 'No matches. Try a nearby city, country, or coordinates.'
+        : status === 'invalid' ? 'Those coordinates are out of range. Latitude goes from −90 to 90 and longitude from −180 to 180.'
+        : status === 'unavailable' ? 'Search needs an internet connection and seems to be offline. Try a big city name, or turn on Pick places and click the map.'
+        : status === 'done' ? 'Nothing found. Try a nearby city or a country, or turn on Pick places and click the map.'
         : term.length === 1 ? 'Type a little more to search.' : '';
 
     return (

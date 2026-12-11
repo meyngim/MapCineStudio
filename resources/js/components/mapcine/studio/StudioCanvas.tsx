@@ -116,7 +116,7 @@ export default function StudioCanvas({
 
     function addMapStop(point: DestinationDraft) {
         destinationActions.add(point);
-        setAreaStatus(`Stop ${destinations.length + 1} added.`);
+        setAreaStatus(`Place ${destinations.length + 1} added.`);
     }
 
     const handleMapClick = useEffectEvent(async ({ lngLat, point, target, originalEvent }: MapMouseEvent) => {
@@ -254,13 +254,13 @@ export default function StudioCanvas({
                     loadedMap.setTerrain(null);
                     terrainFailed();
                 } else if (!loadedMap.getStyle()?.layers?.length) {
-                    setMapError('The basemap could not load. Reload to try again.');
+                    setMapError('The map pictures could not load. Check your internet connection, then reload the page. Your work is saved.');
                 }
             });
             loadedMap.on('click', (event) => { void handleMapClick(event); });
             loadedMap.on('dblclick', () => finishDrawing());
         }).catch(() => {
-            if (!controller.signal.aborted) setMapError('The map could not start. Check your connection and WebGL 2 support.');
+            if (!controller.signal.aborted) setMapError('The map could not start. Check your internet connection, or try Chrome, Edge, Firefox, or Safari. Your work is saved.');
         });
 
         return () => {
@@ -417,7 +417,7 @@ export default function StudioCanvas({
                     onClick={() => { setAreaStatus(''); setPickingStops((current) => !current); }}
                 >
                     <MapPin size={16} aria-hidden="true" />
-                    <span>{isPicking ? `Pick stop ${destinations.length + 1}` : 'Pick stops'}</span>
+                    <span>{isPicking ? `Pick place ${destinations.length + 1}` : 'Pick places'}</span>
                 </button>
                 <div className="mc-navigator" role="group" aria-label="Map navigator">
                         {cameraControls.map(({ label, icon: Icon, apply }) => (
@@ -457,11 +457,11 @@ export default function StudioCanvas({
                     shape={story.shape} previewId={story.previewId} time={time} onVertex={story.onVertex} />
                 <div data-active={Boolean(story.interaction || areaStatus || mode !== 'Pin' || isPicking)} className="mc-map-footer flex flex-wrap gap-x-4 gap-y-1 text-xs">
                     <p>{story.interaction?.hint ?? (isPicking
-                        ? `Drag to pan · Click or tap to add stop ${destinations.length + 1}`
-                        : mode === 'Pin' ? 'Drag to pan · Hold Alt (Option) and click to add a stop'
+                        ? `Drag to pan · Click or tap to add place ${destinations.length + 1}`
+                        : mode === 'Pin' ? 'Drag to pan · Hold Alt (Option) and click to add a place'
                         : `Click or tap to select a ${mode.toLowerCase()}`)}</p>
                     <p role="status">
-                        {areaStatus || `${destinations.length} ${destinations.length === 1 ? 'destination' : 'destinations'}`}
+                        {areaStatus || `${destinations.length} ${destinations.length === 1 ? 'place' : 'places'}`}
                     </p>
                     {mode !== 'Pin' && <a className="underline" href="https://www.geoboundaries.org/" target="_blank" rel="noreferrer">Boundaries by geoBoundaries</a>}
                 </div>

@@ -47,7 +47,7 @@ export const shortcutGroups: { title: string; items: { keys: string[]; label: st
         title: 'Editing',
         items: [
             { keys: ['S'], label: 'Split the selected scene at the playhead' },
-            { keys: ['Delete'], label: 'Remove the selected stop (Undo brings it back)' },
+            { keys: ['Delete'], label: 'Remove the selected place (Undo brings it back)' },
             { keys: ['⌘ Z', 'Ctrl Z'], label: 'Undo' },
             { keys: ['⇧ ⌘ Z', 'Ctrl Y'], label: 'Redo' },
             { keys: ['M'], label: 'Add a narration marker (while the timeline is focused)' },
@@ -56,9 +56,9 @@ export const shortcutGroups: { title: string; items: { keys: string[]; label: st
     {
         title: 'Map',
         items: [
-            { keys: ['Option', 'click'], label: 'Add a stop where you click (Alt on Windows)' },
-            { keys: ['Enter'], label: 'In Pick stops mode, add a stop at the map center' },
-            { keys: ['Esc'], label: 'Leave Pick stops mode or close this list' },
+            { keys: ['Option', 'click'], label: 'Add a place where you click (Alt on Windows)' },
+            { keys: ['Enter'], label: 'In Pick places mode, add a place at the map center' },
+            { keys: ['Esc'], label: 'Leave Pick places mode or close this list' },
             { keys: ['?'], label: 'Show these shortcuts' },
         ],
     },

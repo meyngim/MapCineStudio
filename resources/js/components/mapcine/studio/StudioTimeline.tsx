@@ -38,7 +38,7 @@ type StudioTimelineProps = {
 };
 
 const rulerHeight = 27;
-const laneNames = ['Camera', 'Route', 'Highlight', 'Text / Callout', 'Narration'];
+const laneNames = ['Camera', 'Route', 'Highlight', 'Text', 'Narration'];
 
 function seconds(value: number) {
     return `${Number(value.toFixed(2))}s`;
@@ -123,7 +123,7 @@ export default function StudioTimeline({
         id: item.id, name: item.name, detail: `${seconds(start)}–${seconds(end)}`, start, end,
     })), 43 / scale), [timeline.highlights, scale]);
     const calloutBlocks = useMemo(() => stackBlocks(timeline.callouts.map(({ item, start, end }) => ({
-        id: item.id, name: item.text || 'Untitled callout', detail: `${seconds(start)}–${seconds(end)}`, start, end,
+        id: item.id, name: item.text || 'Untitled text', detail: `${seconds(start)}–${seconds(end)}`, start, end,
     })), 43 / scale), [timeline.callouts, scale]);
     const stacks = [cameraBlocks, routeBlocks, highlightBlocks, calloutBlocks, []]
         .map((blocks) => blocks.reduce((count, block) => Math.max(count, (block.row ?? 0) + 1), 1));
@@ -370,11 +370,11 @@ export default function StudioTimeline({
                         />
                     </div>
                     <TimelineTrack label="Camera" stacks={stacks[0]} resize={laneHandle(0)} blocks={cameraBlocks} editor={editor('camera')}>
-                        {!stops.length && <p className="mc-camera-empty px-2 py-4 text-xs text-slate-400">Add a destination to start.</p>}
+                        {!stops.length && <p className="mc-camera-empty px-2 py-4 text-xs text-slate-400">Add a place to start.</p>}
                     </TimelineTrack>
                     <TimelineTrack label="Route" stacks={stacks[1]} resize={laneHandle(1)} blocks={routeBlocks} editor={editor('route')} />
                     <TimelineTrack label="Highlight" stacks={stacks[2]} resize={laneHandle(2)} blocks={highlightBlocks} editor={storyEditor('highlight')} />
-                    <TimelineTrack label="Text / Callout" stacks={stacks[3]} resize={laneHandle(3)} blocks={calloutBlocks} editor={storyEditor('callout')} />
+                    <TimelineTrack label="Text" stacks={stacks[3]} resize={laneHandle(3)} blocks={calloutBlocks} editor={storyEditor('callout')} />
                     <TimelineTrack label="Narration" stacks={1}>
                         <NarrationTrack
                             narration={narration}
